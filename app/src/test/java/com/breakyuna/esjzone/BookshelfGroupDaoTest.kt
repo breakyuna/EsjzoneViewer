@@ -86,7 +86,7 @@ class BookshelfGroupDaoTest {
         override suspend fun members(scope: String) = savedMembers.values.filter { it.scope == scope }
         override suspend fun add(group: BookshelfGroup) { savedGroups.add(group) }
         override suspend fun assign(member: BookshelfGroupMember) { savedMembers[member.scope to member.bookKey] = member }
-        override suspend fun ungroup(scope: String, keys: List<String>) { keys.forEach { savedMembers.remove(scope to it) } }
+        override suspend fun ungroupBatch(scope: String, keys: List<String>) { keys.forEach { savedMembers.remove(scope to it) } }
         override suspend fun deleteGroup(scope: String, name: String) { savedGroups.remove(BookshelfGroup(scope, name)) }
         override suspend fun deleteMembers(scope: String, name: String) {
             savedMembers.entries.removeAll { it.value.scope == scope && it.value.groupName == name }
