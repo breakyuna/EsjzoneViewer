@@ -91,6 +91,7 @@ import com.breakyuna.esjzone.ui.reader.ReaderTool
 import com.breakyuna.esjzone.ui.reader.ReaderSidePanel
 import com.breakyuna.esjzone.ui.reader.ReaderSidePanels
 import com.breakyuna.esjzone.ui.reader.readerSidePanelCanStartAt
+import com.breakyuna.esjzone.ui.reader.readerSidePanelGesturesEnabled
 import com.breakyuna.esjzone.ui.reader.rememberReaderSidePanelsState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.breakyuna.esjzone.ui.reader.ReaderBackground
@@ -2112,8 +2113,15 @@ class ChapterPage(
         ) {
         ReaderSidePanels(
             state = sidePanels,
-            gesturesEnabled = !pagedMode && readerInteractionEnabled && pendingScrollAnchor == null &&
-                readerSettings.scrollSideGesturesEnabled,
+            gesturesEnabled = readerSidePanelGesturesEnabled(
+                pagedMode = pagedMode,
+                entryCoverVisible = entryCoverVisible,
+                readerResumed = readerResumed,
+                showReaderSettings = showReaderSettings,
+                showReaderContents = showReaderContents,
+                readerDialogVisible = readerDialogVisible,
+                scrollSideGesturesEnabled = readerSettings.scrollSideGesturesEnabled
+            ),
             commentsEnabled = commentsAvailable,
             onOpening = { panel ->
                 showToolbar = false
@@ -2793,6 +2801,7 @@ class ChapterPage(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .onSizeChanged { readerToolbarHeightPx = it.height }
+                    .zIndex(2f)
             ) {
                 val toolbarCorner by animateDpAsState(
                     if (showReaderSettings || showBrightness) 0.dp else 28.dp,
@@ -3053,6 +3062,7 @@ class ChapterPage(
                 onNameReplaceChange = ::updateNameReplaceSettings,
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .padding(bottom = with(density) { readerToolbarHeightPx.toDp() })
+                    .zIndex(1.5f)
             )
 
         }

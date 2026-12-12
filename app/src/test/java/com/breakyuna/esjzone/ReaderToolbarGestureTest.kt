@@ -4,6 +4,7 @@ import com.breakyuna.esjzone.ui.reader.ReaderDragAxis
 import com.breakyuna.esjzone.ui.reader.ReaderTool
 import com.breakyuna.esjzone.ui.reader.readerDragAxis
 import com.breakyuna.esjzone.ui.reader.readerSidePanelCanStartAt
+import com.breakyuna.esjzone.ui.reader.readerSidePanelGesturesEnabled
 import com.breakyuna.esjzone.ui.reader.readerSidePanelShouldOpen
 import com.breakyuna.esjzone.ui.reader.readerSwipeDirection
 import org.junit.Assert.*
@@ -41,6 +42,97 @@ class ReaderToolbarGestureTest {
         assertFalse(readerSidePanelCanStartAt(startY = 781f, containerHeight = 1000, topExclusionPx = 120, bottomExclusionPx = 220))
         assertFalse(readerSidePanelCanStartAt(startY = 150f, containerHeight = 300, topExclusionPx = 150, bottomExclusionPx = 150))
         assertFalse(readerSidePanelCanStartAt(startY = 100f, containerHeight = 0, topExclusionPx = 0, bottomExclusionPx = 0))
+    }
+
+    @Test fun sidePanelGesturesStayAvailableWhileChapterLoadsAndBlockModals() {
+        assertTrue(
+            readerSidePanelGesturesEnabled(
+                pagedMode = false,
+                entryCoverVisible = false,
+                readerResumed = true,
+                showReaderSettings = false,
+                showReaderContents = false,
+                readerDialogVisible = false,
+                scrollSideGesturesEnabled = true
+            )
+        )
+        assertFalse(
+            readerSidePanelGesturesEnabled(
+                pagedMode = true,
+                entryCoverVisible = false,
+                readerResumed = true,
+                showReaderSettings = false,
+                showReaderContents = false,
+                readerDialogVisible = false,
+                scrollSideGesturesEnabled = true
+            )
+        )
+        assertFalse(
+            readerSidePanelGesturesEnabled(
+                pagedMode = false,
+                entryCoverVisible = true,
+                readerResumed = true,
+                showReaderSettings = false,
+                showReaderContents = false,
+                readerDialogVisible = false,
+                scrollSideGesturesEnabled = true
+            )
+        )
+        assertFalse(
+            readerSidePanelGesturesEnabled(
+                pagedMode = false,
+                entryCoverVisible = false,
+                readerResumed = false,
+                showReaderSettings = false,
+                showReaderContents = false,
+                readerDialogVisible = false,
+                scrollSideGesturesEnabled = true
+            )
+        )
+        assertFalse(
+            readerSidePanelGesturesEnabled(
+                pagedMode = false,
+                entryCoverVisible = false,
+                readerResumed = true,
+                showReaderSettings = true,
+                showReaderContents = false,
+                readerDialogVisible = false,
+                scrollSideGesturesEnabled = true
+            )
+        )
+        assertFalse(
+            readerSidePanelGesturesEnabled(
+                pagedMode = false,
+                entryCoverVisible = false,
+                readerResumed = true,
+                showReaderSettings = false,
+                showReaderContents = true,
+                readerDialogVisible = false,
+                scrollSideGesturesEnabled = true
+            )
+        )
+        assertFalse(
+            readerSidePanelGesturesEnabled(
+                pagedMode = false,
+                entryCoverVisible = false,
+                readerResumed = true,
+                showReaderSettings = false,
+                showReaderContents = false,
+                readerDialogVisible = true,
+                scrollSideGesturesEnabled = true
+            )
+        )
+        assertFalse(
+            readerSidePanelGesturesEnabled(
+                pagedMode = false,
+                entryCoverVisible = false,
+                readerResumed = true,
+                showReaderSettings = false,
+                showReaderContents = false,
+                readerDialogVisible = false,
+                scrollSideGesturesEnabled = false
+            )
+        )
     }
 
     @Test fun toolbarRestoresOrderIgnoresRemovedToolsAndAllowsEmptySelection() {

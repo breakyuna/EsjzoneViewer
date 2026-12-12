@@ -59,6 +59,19 @@ internal fun readerDragAxis(dx: Float, dy: Float, touchSlop: Float): ReaderDragA
     else -> ReaderDragAxis.VERTICAL
 }
 
+/** Keep contents swipe reachable while a sought chapter is still loading or failed. */
+internal fun readerSidePanelGesturesEnabled(
+    pagedMode: Boolean,
+    entryCoverVisible: Boolean,
+    readerResumed: Boolean,
+    showReaderSettings: Boolean,
+    showReaderContents: Boolean,
+    readerDialogVisible: Boolean,
+    scrollSideGesturesEnabled: Boolean
+): Boolean = !pagedMode && !entryCoverVisible && readerResumed &&
+    !showReaderSettings && !showReaderContents && !readerDialogVisible &&
+    scrollSideGesturesEnabled
+
 /** Exclude top/bottom toolbar bands so horizontal controls there keep their drag gestures. */
 internal fun readerSidePanelCanStartAt(
     startY: Float,
@@ -154,13 +167,14 @@ internal fun ReaderSidePanels(
     val wide = appUsesWideLayout()
     val currentOnOpening by rememberUpdatedState(onOpening)
     val currentCanStartDrag by rememberUpdatedState(canStartDrag)
+    val currentCommentsEnabled by rememberUpdatedState(commentsEnabled)
     Box(
         Modifier.fillMaxSize().clipToBounds()
             .onSizeChanged { size ->
                 state.contentsWidth = minOf(size.width * 0.82f, with(density) { (if (wide) 400.dp else 340.dp).toPx() }).coerceAtLeast(1f)
                 state.commentsWidth = minOf(size.width * 0.92f, with(density) { (if (wide) 560.dp else 480.dp).toPx() }).coerceAtLeast(1f)
             }
-            .pointerInput(state, gesturesEnabled, commentsEnabled) {
+            .pointerInput(state, gesturesEnabled) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val start = down.position
@@ -191,7 +205,7 @@ internal fun ReaderSidePanels(
                                     axis = readerDragAxis(dx, dy, viewConfiguration.touchSlop)
                                     if (axis == ReaderDragAxis.HORIZONTAL && change.pressed) {
                                         val target = existingPanel ?: if (dx > 0f) ReaderSidePanel.CONTENTS else ReaderSidePanel.COMMENTS
-                                        if (target == ReaderSidePanel.COMMENTS && !commentsEnabled && existingPanel == null) {
+                                        if (target == ReaderSidePanel.COMMENTS && !currentCommentsEnabled && existingPanel == null) {
                                             rejected = true
                                         } else {
                                             draggingPanel = target
