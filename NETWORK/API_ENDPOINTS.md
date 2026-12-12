@@ -21,11 +21,11 @@
 | /tags/{keyword}/ | GET | path keyword | HTML，标签结果 | Observed |
 | /tags-{sort}/{keyword}/ | GET | sort、keyword | HTML，排序结果 | Observed |
 | /tags-{sort}/{keyword}/{page}.html | GET | page | HTML，结果分页 | Observed |
-| /detail/{novelId}.html | GET | novelId | HTML，小说详情与 TOC | Observed |
+| /detail/{novelId}.html | GET | novelId | HTML，小说详情与 TOC；下架或不存在时返回 HTTP 200 短脚本（`alert` + 跳 `/`） | Observed |
 | /forum/ | GET | 无 | HTML，论坛分类 | Observed |
 | /forum/{categoryId}/ | GET | categoryId | HTML，论坛主题矩阵 | Observed |
 | /forum/{categoryId}/{boardId}/ | GET | categoryId、boardId | HTML，Bootstrap Table 壳；主题数据可动态加载 | Observed |
-| /forum/{novelId}/{postId}.html | GET | novelId、postId | HTML，正文与评论 | Observed |
+| /forum/{novelId}/{postId}.html | GET | novelId、postId | HTML，正文与评论；所属小说下架时同 `/detail/` 返回短脚本 | Observed |
 | /guestbook/ | GET | 无 | HTML，留言板 | Observed |
 | /faq/ | GET | 无 | HTML，FAQ | Observed |
 | /my/login | GET | 无 | HTML，登录表单 | Observed |

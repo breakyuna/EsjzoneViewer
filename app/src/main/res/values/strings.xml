@@ -1061,4 +1061,11 @@
     <string name="reader_name_replace_regex">正则</string>
     <string name="reader_name_replace_rule_enabled">启用</string>
     <string name="reader_name_replace_invalid_regex">正则无效或不支持（不支持前后查找、反向引用）</string>
+    <string name="novel_removed_title">小说已下架或删除</string>
+    <string name="novel_removed_desc">站点已无法访问此小说，若本地有离线记录可继续从本地查看。</string>
+    <string name="novel_removed_local_only">此小说可能已在站点下架或删除，当前仅展示本地内容</string>
+    <string name="novel_removed_comments_title">评论不可用</string>
+    <string name="novel_removed_comments_desc">此小说可能已在站点下架或删除。</string>
+    <string name="novel_removed_chapter_desc">此小说可能已在站点下架或删除，无法加载在线章节。</string>
+    <string name="novel_removed_download_failed">作品可能已下架或删除，已停止下载</string>
 </resources>

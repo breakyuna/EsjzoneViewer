@@ -1,11 +1,18 @@
 package com.breakyuna.esjzone.ui.reader
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.breakyuna.esjzone.ui.designsystem.AppMotion
 import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +47,7 @@ internal fun ReaderEntryPresentation(
     backgroundPainter: Painter?,
     transparency: Float,
     loadingDescription: String,
+    animateReveal: Boolean = true,
     onRetryPosition: (() -> Unit)? = null,
     cropX: Float = 0.5f,
     cropY: Float = 0.5f,
@@ -55,10 +63,20 @@ internal fun ReaderEntryPresentation(
     val reduced = LocalReduceMotion.current
     val contentAlpha = animateFloatAsState(
         if (contentVisible) 1f else 0f,
-        // Re-hide immediately during a new positioning pass; only reveal is animated.
-        animationSpec = if (!contentVisible || reduced) snap() else tween(AppMotion.short, easing = AppMotion.standardEasing),
+        // Re-hide immediately during a new positioning pass; skip secondary fade when ready during slide-in.
+        animationSpec = if (!contentVisible || !animateReveal || reduced) snap()
+            else tween(AppMotion.quick, easing = AppMotion.standardEasing),
         label = "ReaderEntryContent"
     )
+    var showSpinner by remember { mutableStateOf(false) }
+    LaunchedEffect(contentVisible, onRetryPosition) {
+        if (contentVisible || onRetryPosition != null) {
+            showSpinner = false
+        } else {
+            delay(AppMotion.loadingDelay)
+            showSpinner = true
+        }
+    }
     // Keep the frozen backdrop only while revealing the live reader. Once it is
     // opaque, ReaderShell owns its background, including during navigation out.
     val revealingContent by remember { derivedStateOf { contentAlpha.value < 1f } }
@@ -91,10 +109,16 @@ internal fun ReaderEntryPresentation(
                         }
                     }
                 } else {
-                    CircularProgressIndicator(
-                        Modifier.semantics { contentDescription = loadingDescription },
-                        strokeWidth = 2.5.dp
-                    )
+                    AnimatedVisibility(
+                        visible = showSpinner,
+                        enter = fadeIn(tween(AppMotion.quick)),
+                        exit = fadeOut(tween(AppMotion.quick))
+                    ) {
+                        CircularProgressIndicator(
+                            Modifier.semantics { contentDescription = loadingDescription },
+                            strokeWidth = 2.5.dp
+                        )
+                    }
                 }
             }
         }

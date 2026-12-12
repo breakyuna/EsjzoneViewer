@@ -8,6 +8,8 @@ import com.breakyuna.esjzone.network.Authorization
 import com.breakyuna.esjzone.network.EsjzoneClient
 import com.breakyuna.esjzone.network.EsjzoneUrls
 import com.breakyuna.esjzone.network.LoadFailureKind
+import com.breakyuna.esjzone.network.RemovedNovels
+import com.breakyuna.esjzone.network.isNovelRemoved
 import com.breakyuna.esjzone.network.loadFailureKind
 import com.breakyuna.esjzone.network.features.getAllFavorites
 import com.breakyuna.esjzone.network.features.getNovelDetail
@@ -449,6 +451,10 @@ object BookshelfRepository {
                                 metadataSemaphore.withPermit {
                                     val coverKey = row.scope to row.bookKey
                                     val needsCover = EsjzoneUrls.coverOrEmpty(row.coverUrl).isBlank()
+                                    if (RemovedNovels.isRemoved(row.url)) {
+                                        if (needsCover) setCoverState(coverKey, CoverState.Missing)
+                                        return@withPermit
+                                    }
                                     if (needsCover) setCoverState(coverKey, CoverState.Resolving)
                                     try {
                                         val detail = EsjzoneClient.getNovelDetail(
@@ -475,12 +481,20 @@ object BookshelfRepository {
                                         if (needsCover) mutableCoverStates.update { it - coverKey }
                                         throw error
                                     } catch (error: Exception) {
-                                        if (needsCover) setCoverState(coverKey, CoverState.Failed(error.coverFailure()))
-                                        AppLogger.w(
-                                            "BookshelfRepository",
-                                            "Metadata supplement unavailable for ${row.bookKey}",
-                                            error
-                                        )
+                                        if (error.isNovelRemoved()) {
+                                            if (needsCover) setCoverState(coverKey, CoverState.Missing)
+                                            AppLogger.i(
+                                                "BookshelfRepository",
+                                                "Skipped metadata supplement for removed novel ${row.bookKey}"
+                                            )
+                                        } else {
+                                            if (needsCover) setCoverState(coverKey, CoverState.Failed(error.coverFailure()))
+                                            AppLogger.w(
+                                                "BookshelfRepository",
+                                                "Metadata supplement unavailable for ${row.bookKey}",
+                                                error
+                                            )
+                                        }
                                     }
                                 }
                             }

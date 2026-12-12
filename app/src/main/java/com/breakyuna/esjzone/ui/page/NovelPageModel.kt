@@ -21,6 +21,8 @@ import com.breakyuna.esjzone.novellibrary.novel.NovelChapterList
 import com.breakyuna.esjzone.novellibrary.novel.NovelDescription
 import com.breakyuna.esjzone.novellibrary.component.ChapterItem
 import com.breakyuna.esjzone.network.loadFailureKind
+import com.breakyuna.esjzone.network.RemovedNovels
+import com.breakyuna.esjzone.network.isNovelRemoved
 import com.breakyuna.esjzone.novellibrary.novel.DetailedNovel
 import com.breakyuna.esjzone.novellibrary.novel.Novel
 import com.breakyuna.esjzone.util.AppLogger
@@ -48,12 +50,14 @@ class NovelPageModel(
 
     sealed class State {
         data object Loading : State()
+        data object Removed : State()
         data class Error(val failure: LoadFailureKind) : State()
         data class Result(
             val detailed: DetailedNovel,
             val fromDownload: Boolean = false,
             val refreshing: Boolean = false,
-            val refreshFailure: LoadFailureKind? = null
+            val refreshFailure: LoadFailureKind? = null,
+            val removedRemotely: Boolean = false
         ) : State()
     }
 
@@ -71,7 +75,10 @@ class NovelPageModel(
                 ?: localOrNull { PresentationAccess.downloads.readDetailedNovel(novel.url) }
                 ?: localOrNull { basicLocalDetail() }
             val normalizedLocal = local?.copy(name = preferredNovelTitle(local.name, novel.name, local.id(), local.url))
-            val fallback = previous ?: normalizedLocal?.let { State.Result(it, fromDownload = cached == null) }
+            val knownRemoved = RemovedNovels.isRemoved(novel.url)
+            val fallback = previous ?: normalizedLocal?.let {
+                State.Result(it, fromDownload = cached == null, removedRemotely = knownRemoved)
+            }
             ensureActive()
             mutableState.value = fallback?.copy(refreshing = true, refreshFailure = null) ?: State.Loading
             try {
@@ -80,7 +87,7 @@ class NovelPageModel(
                         authorization = authorization,
                         novel = novel,
                         includeComments = false,
-                        forceRefresh = forceRefresh,
+                        forceRefresh = forceRefresh || knownRemoved,
                         awaitFresh = fallback != null
                     )
                 }
@@ -110,7 +117,19 @@ class NovelPageModel(
                 throw error
             } catch (error: Exception) {
                 ensureActive()
-                if (fallback != null) {
+                if (error.isNovelRemoved()) {
+                    if (fallback != null) {
+                        mutableState.value = fallback.copy(
+                            refreshing = false,
+                            refreshFailure = null,
+                            removedRemotely = true
+                        )
+                        AppLogger.i("NovelPageModel", "Novel removed on site; keeping local detail for ${novel.name}")
+                    } else {
+                        mutableState.value = State.Removed
+                        AppLogger.i("NovelPageModel", "Novel removed on site: ${novel.name}")
+                    }
+                } else if (fallback != null) {
                     mutableState.value = fallback.copy(refreshing = false, refreshFailure = error.loadFailureKind())
                     AppLogger.w("NovelPageModel", "Keeping local novel detail for ${novel.name}", error)
                 } else {

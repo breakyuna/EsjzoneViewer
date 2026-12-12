@@ -16,6 +16,9 @@ import com.breakyuna.esjzone.network.Authorization
 import com.breakyuna.esjzone.network.EsjzoneClient
 import com.breakyuna.esjzone.network.PageCache
 import com.breakyuna.esjzone.network.EsjzoneUrls
+import com.breakyuna.esjzone.network.NovelRemovedException
+import com.breakyuna.esjzone.network.RemovedNovels
+import com.breakyuna.esjzone.network.isNovelRemoved
 import com.breakyuna.esjzone.network.features.ChapterPasswordRequiredException
 import com.breakyuna.esjzone.network.features.ChapterPasswordRejectedException
 import com.breakyuna.esjzone.network.features.getChapterDetail
@@ -1069,6 +1072,7 @@ object NovelDownloadStore {
         onProgress(DownloadProgress(processed, total, ""))
         for (record in targets.filterNot { it.bodyAvailable || it.downloaded }) {
             currentCoroutineContext().ensureActive()
+            if (RemovedNovels.isRemoved(novelUrl)) throw NovelRemovedException(novelUrl)
             onProgress(DownloadProgress(processed, total, record.name))
             try {
                 val detail = EsjzoneClient.unlockPasswordProtectedChapter(
@@ -1097,6 +1101,7 @@ object NovelDownloadStore {
             } catch (e: ChapterPasswordRejectedException) {
                 failed++
             } catch (e: Exception) {
+                if (e.isNovelRemoved()) throw e
                 AppLogger.w("NovelDownloadStore", "Common password unlock failed for chapter ${record.name}", e)
                 failed++
                 if (retryableError == null) retryableError = e
@@ -1491,6 +1496,7 @@ object NovelDownloadStore {
         val pendingChapters = targetRecords.filter { !it.downloaded }
         if (pendingChapters.isNotEmpty()) {
             val wenkuBlocked = java.util.concurrent.atomic.AtomicBoolean(false)
+            val novelRemoved = java.util.concurrent.atomic.AtomicBoolean(false)
             val workerCount = concurrency.coerceIn(1, pendingChapters.size)
             val nextPending = AtomicInteger()
             var savedCount = 0
@@ -1504,6 +1510,7 @@ object NovelDownloadStore {
                         launch(Dispatchers.IO) {
                             while (true) {
                                 currentCoroutineContext().ensureActive()
+                                if (novelRemoved.get()) break
                                 val record = pendingChapters.getOrNull(nextPending.getAndIncrement()) ?: break
                                 if (wenkuBlocked.get() &&
                                     com.breakyuna.esjzone.novellibrary.novel.resolveChapterSource(record.url) ==
@@ -1516,7 +1523,7 @@ object NovelDownloadStore {
                                 var lastError: Throwable? = null
                                 var savedContent: DownloadedChapterContent? = null
 
-                                while (attempt < CHAPTER_MAX_ATTEMPTS && !success) {
+                                while (attempt < CHAPTER_MAX_ATTEMPTS && !success && !novelRemoved.get()) {
                                     currentCoroutineContext().ensureActive()
                                     attempt++
                                     try {
@@ -1559,7 +1566,8 @@ object NovelDownloadStore {
                                             } catch (ce2: CancellationException) {
                                                 throw ce2
                                             } catch (fallbackError: Throwable) {
-                                                isPasswordProtected = true
+                                                if (fallbackError.isNovelRemoved()) novelRemoved.set(true)
+                                                else isPasswordProtected = true
                                                 lastError = fallbackError
                                                 break
                                             }
@@ -1569,6 +1577,11 @@ object NovelDownloadStore {
                                             break
                                         }
                                     } catch (error: Throwable) {
+                                        if (error.isNovelRemoved()) {
+                                            novelRemoved.set(true)
+                                            lastError = error
+                                            break
+                                        }
                                         lastError = error
                                         if (attempt < CHAPTER_MAX_ATTEMPTS) {
                                             delay(500L * attempt)
@@ -1634,6 +1647,7 @@ object NovelDownloadStore {
             }
 
             if (failedErrors.isNotEmpty()) {
+                failedErrors.firstOrNull { it.isNovelRemoved() }?.let { throw it }
                 val firstError = failedErrors.peek()
                 throw IllegalStateException(
                     "Failed to download ${failedErrors.size} chapter(s) for novel: ${novel.name}",

@@ -2,6 +2,7 @@ package com.breakyuna.esjzone
 
 import com.breakyuna.esjzone.network.PageKind
 import com.breakyuna.esjzone.network.PageResponsePolicy
+import com.breakyuna.esjzone.network.RemovedNovels
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -148,6 +149,58 @@ class PageResponsePolicyTest {
                 kind = PageKind.LIST
             ).trusted
         )
+    }
+
+    @Test
+    fun detectsRemovedNovelScriptWithOrWithoutCloudflareSuffixAndIgnoresRealHtml() {
+        val removed = """
+            <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+            <script language="javascript">
+            alert('此小說可能已被下架或刪除!');
+            window.location.href='/';
+            </script>
+        """.trimIndent()
+        val withCloudflare = removed + "<script>(function(){window.__CF\$cv\$params={r:'abc'};})();</script>"
+        val detailUrl = "https://www.esjzone.one/detail/1791393595.html"
+        val chapterUrl = "https://www.esjzone.one/forum/1791393595/1.html"
+
+        listOf(removed, withCloudflare).forEach { body ->
+            val validation = PageResponsePolicy.validate(200, body, detailUrl, kind = PageKind.DETAIL)
+            assertFalse(validation.trusted)
+            assertTrue(validation.novelRemoved)
+            assertFalse(PageResponsePolicy.looksLikeBlockedOrLoginPage(body))
+        }
+        assertTrue(PageResponsePolicy.validate(200, removed, chapterUrl, kind = PageKind.CHAPTER).novelRemoved)
+
+        val realDetail = """
+            <!doctype html><html><head><title>ESJZone</title></head><body>
+            <div class="book-detail"><h2>测试</h2><p>作者提到此小說可能已被下架或刪除! window.location.href='/';</p></div>
+            </body></html>
+        """.trimIndent()
+        val valid = PageResponsePolicy.validate(200, realDetail, detailUrl, kind = PageKind.DETAIL)
+        assertTrue(valid.trusted)
+        assertFalse(valid.novelRemoved)
+    }
+
+    @Test
+    fun removedNovelNegativeCacheMatchesDetailAndChapterRoutesOnly() {
+        RemovedNovels.clearAll()
+        try {
+            val detail = "https://www.esjzone.one/detail/1791393595.html"
+            val chapter = "https://www.esjzone.cc/forum/1791393595/42.html#part-1"
+            val external = "https://www.wenku8.net/novel/1/123/456.htm"
+
+            assertFalse(RemovedNovels.isRemoved(detail))
+            RemovedNovels.markRemoved(detail)
+            assertTrue(RemovedNovels.isRemoved(detail))
+            assertTrue(RemovedNovels.isRemoved(chapter))
+            assertFalse(RemovedNovels.isRemoved(external))
+
+            RemovedNovels.clearRemoved(chapter)
+            assertFalse(RemovedNovels.isRemoved(detail))
+        } finally {
+            RemovedNovels.clearAll()
+        }
     }
 
     private fun validHome(): String = """

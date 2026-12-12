@@ -102,6 +102,8 @@ import com.breakyuna.esjzone.network.cancellablePageRequest
 import com.breakyuna.esjzone.network.features.getCachedCommentPageSnapshot
 import com.breakyuna.esjzone.network.EsjzoneUrls
 import com.breakyuna.esjzone.network.LoadFailureKind
+import com.breakyuna.esjzone.network.RemovedNovels
+import com.breakyuna.esjzone.network.isNovelRemoved
 import com.breakyuna.esjzone.network.loadFailureKind
 import com.breakyuna.esjzone.network.features.CommentSubmissionNotVerifiedException
 import com.breakyuna.esjzone.network.features.CommentSubmissionTimeoutException
@@ -296,13 +298,15 @@ private fun CommentSectionHeader(title: String, modifier: Modifier = Modifier) {
 
 internal sealed class CommunityState<out T> {
     data object Loading : CommunityState<Nothing>()
+    data object Removed : CommunityState<Nothing>()
     data class Empty(val isSyncSuccess: Boolean = false) : CommunityState<Nothing>()
     data class Error(val failure: LoadFailureKind) : CommunityState<Nothing>()
     data class Result<T>(
         val data: T,
         val isSyncSuccess: Boolean = false,
         val isSyncing: Boolean = false,
-        val syncFailure: LoadFailureKind? = null
+        val syncFailure: LoadFailureKind? = null,
+        val removedRemotely: Boolean = false
     ) : CommunityState<T>()
 }
 
@@ -341,6 +345,18 @@ internal fun <T> CommunityStateContent(
                             onRetry = onRetry,
                         )
                     }
+                }
+
+            is CommunityState.Removed ->
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EmptyState(
+                        title = stringResource(R.string.novel_removed_comments_title),
+                        message = stringResource(R.string.novel_removed_comments_desc),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
 
             is CommunityState.Empty ->
@@ -485,6 +501,12 @@ internal fun CommentSectionContent(
             )
         }
 
+        is CommunityState.Removed -> EmptyState(
+            title = stringResource(R.string.novel_removed_comments_title),
+            message = stringResource(R.string.novel_removed_comments_desc),
+            modifier = modifier
+        )
+
         is CommunityState.Empty -> key("comment-list", model.pageUrl) {
             CommentSection(
                 pageUrl = model.pageUrl,
@@ -505,7 +527,7 @@ internal fun CommentSectionContent(
                 lastCreatedCommentId = lastCreatedCommentId,
                 showHeader = showHeader,
                 modifier = modifier,
-                onReply = ::selectReply,
+                onReply = if (snapshot.removedRemotely) null else ::selectReply,
                 scrollState = scrollState,
                 onLinkClick = onLinkClick,
             )
@@ -546,6 +568,9 @@ internal fun CommentComposerHost(
             savedReplyAuthor = author
         }
     }
+    val commentState by model.state.collectAsStateWithLifecycle()
+    if (commentState is CommunityState.Removed ||
+        (commentState as? CommunityState.Result)?.removedRemotely == true) return
     val draft by model.draft
     val replyToken by model.replyToken
     val rawReplyAuthor by model.replyAuthor
@@ -599,7 +624,7 @@ private fun CommentSection(
     lastCreatedCommentId: String?,
     showHeader: Boolean,
     modifier: Modifier,
-    onReply: (Comment) -> Unit,
+    onReply: ((Comment) -> Unit)?,
     scrollState: androidx.compose.foundation.ScrollState? = null,
     onLinkClick: (String) -> Unit
 ) {
@@ -696,7 +721,7 @@ private fun CommentSection(
                                 pageUrl = pageUrl,
                                 onLinkClick = onLinkClick,
                                 onReply =
-                                    if (!comment.replyToken.isNullOrBlank()) {
+                                    if (onReply != null && !comment.replyToken.isNullOrBlank()) {
                                         { onReply(comment) }
                                     } else {
                                         null
@@ -1207,13 +1232,31 @@ internal class CommentPageModel(
     val replyAuthor = mutableStateOf<String?>(null)
 
     fun prepareOnOpen() {
-        if (!loadStarted && mutableState.value is CommunityState.Loading) load()
+        val current = mutableState.value
+        val wasRemoved = current is CommunityState.Removed ||
+            (current is CommunityState.Result && current.removedRemotely)
+        if (!loadStarted && (current is CommunityState.Loading || (wasRemoved && !RemovedNovels.isRemoved(pageUrl)))) {
+            load()
+        }
+    }
+
+    fun markNovelRemoved() {
+        loadGeneration++
+        loadJob?.cancel()
+        loadStarted = false
+        val existing = mutableState.value as? CommunityState.Result
+        mutableState.value = existing?.copy(
+            isSyncing = false,
+            isSyncSuccess = false,
+            syncFailure = null,
+            removedRemotely = true
+        ) ?: CommunityState.Removed
     }
 
     fun load(forceRefresh: Boolean = false, allowRetryAfterRefresh: Boolean = false) {
         if (!forceRefresh && loadStarted) return
         val timing = CommentRequestTiming("load")
-        if (experiencePrefetch == null) {
+        if (experiencePrefetch == null && (forceRefresh || !RemovedNovels.isRemoved(pageUrl))) {
             experiencePrefetch = viewModelScope.async(Dispatchers.IO) {
                 timing.stage("experience_prefetch") {
                     fetchFreshProfile()?.exp?.let { ExperienceBaseline(it, System.nanoTime()) }
@@ -1233,6 +1276,20 @@ internal class CommentPageModel(
                     }
                 }.getOrNull()
             } else null
+
+            if (!forceRefresh && RemovedNovels.isRemoved(pageUrl)) {
+                val existing = currentResult ?: cachedComments?.takeIf { it.isNotEmpty() }?.let {
+                    CommunityState.Result(data = it, isSyncSuccess = false, isSyncing = false)
+                }
+                mutableState.value = existing?.copy(
+                    isSyncing = false,
+                    isSyncSuccess = false,
+                    syncFailure = null,
+                    removedRemotely = true
+                ) ?: CommunityState.Removed
+                timing.finish("removed")
+                return@launch
+            }
 
             if (cachedComments != null && cachedComments.isNotEmpty()) {
                 mutableState.value = CommunityState.Result(
@@ -1305,18 +1362,28 @@ internal class CommentPageModel(
                 }
                 throw error
             } catch (error: Exception) {
-                timing.finish("failed")
+                timing.finish(if (error.isNovelRemoved()) "removed" else "failed")
                 if (generation != loadGeneration) return@launch
-                AppLogger.e("CommentPageModel", "Failed to load comments", error)
                 val existing = mutableState.value as? CommunityState.Result
-                if (existing != null) {
-                    mutableState.value = existing.copy(
+                if (error.isNovelRemoved()) {
+                    AppLogger.i("CommentPageModel", "Comments unavailable; novel removed on site")
+                    mutableState.value = existing?.copy(
                         isSyncing = false,
                         isSyncSuccess = false,
-                        syncFailure = error.loadFailureKind()
-                    )
+                        syncFailure = null,
+                        removedRemotely = true
+                    ) ?: CommunityState.Removed
                 } else {
-                    mutableState.value = CommunityState.Error(error.loadFailureKind())
+                    AppLogger.e("CommentPageModel", "Failed to load comments", error)
+                    if (existing != null) {
+                        mutableState.value = existing.copy(
+                            isSyncing = false,
+                            isSyncSuccess = false,
+                            syncFailure = error.loadFailureKind()
+                        )
+                    } else {
+                        mutableState.value = CommunityState.Error(error.loadFailureKind())
+                    }
                 }
             } finally {
                 if (generation == loadGeneration) loadStarted = false

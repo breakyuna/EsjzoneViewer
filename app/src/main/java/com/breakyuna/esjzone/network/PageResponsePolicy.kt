@@ -27,7 +27,8 @@ enum class PageKind {
 
 internal data class PageValidation(
     val trusted: Boolean,
-    val reason: String = ""
+    val reason: String = "",
+    val novelRemoved: Boolean = false
 )
 
 /**
@@ -57,9 +58,21 @@ internal object PageResponsePolicy {
         """window\s*\.\s*location\s*\.\s*href\s*=\s*['\"]/?my/login(?:[/?'\"]|$)""",
         RegexOption.IGNORE_CASE
     )
+    private val scriptHomeRedirect = Regex(
+        """window\s*\.\s*location\s*\.\s*href\s*=\s*['\"]/(?:['\"])""",
+        RegexOption.IGNORE_CASE
+    )
+    private val novelRemovedAlert = Regex(
+        """alert\s*\(\s*['\"][^'\"]*此[小書书][說说]可能已被下架或[刪删]除[^'\"]*['\"]\s*\)"""
+    )
 
     fun hasScriptLoginRedirect(body: String): Boolean =
         !body.contains("<html", ignoreCase = true) && scriptLoginRedirect.containsMatchIn(body)
+
+    fun hasScriptNovelRemovedRedirect(body: String): Boolean =
+        !body.contains("<html", ignoreCase = true) &&
+            novelRemovedAlert.containsMatchIn(body) &&
+            scriptHomeRedirect.containsMatchIn(body)
 
     fun validate(
         statusCode: Int,
@@ -91,6 +104,9 @@ internal object PageResponsePolicy {
         if (loginPath.containsMatchIn(lowerFinalUrl) || looksLikeLoginPage(lower) ||
             hasScriptLoginRedirect(body)) {
             return PageValidation(false, "login page")
+        }
+        if (hasScriptNovelRemovedRedirect(body)) {
+            return PageValidation(false, "novel removed or deleted", novelRemoved = true)
         }
         if (looksLikeBlockPage(lower)) {
             return PageValidation(false, "access challenge or block page")
@@ -262,3 +278,46 @@ internal class UntrustedPageException(
     "Untrusted ESJ response for $url: ${validation.reason}" +
         (responseDiagnostic?.let { " ($it)" } ?: "")
 )
+
+/** Raised when ESJ returns its short alert/home-redirect script for a removed or deleted novel. */
+class NovelRemovedException(val url: String) : java.io.IOException(
+    "Novel has been removed or deleted: $url"
+)
+
+internal fun Throwable.isNovelRemoved(): Boolean {
+    val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+    var current: Throwable? = this
+    while (current != null && seen.add(current)) {
+        if (current is NovelRemovedException) return true
+        if (current is UntrustedPageException && current.validation.novelRemoved) return true
+        current = current.cause
+    }
+    return false
+}
+
+/**
+ * Process-scoped negative cache for novels confirmed as removed by ESJ.
+ * Background enrichment skips repeated requests for these IDs; an explicit user
+ * refresh still probes the site and clears the entry if the novel returns.
+ */
+internal object RemovedNovels {
+    private val removedIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private val novelIdPattern = Regex("""/(?:detail|forum)/([0-9]+)(?:/|\.html|$)""")
+
+    internal fun novelId(rawUrl: String): String? =
+        novelIdPattern.find(rawUrl)?.groupValues?.getOrNull(1)?.takeIf(String::isNotBlank)
+
+    fun markRemoved(url: String) {
+        novelId(url)?.let(removedIds::add)
+    }
+
+    fun clearRemoved(url: String) {
+        novelId(url)?.let(removedIds::remove)
+    }
+
+    fun isRemoved(url: String): Boolean = novelId(url)?.let(removedIds::contains) == true
+
+    internal fun clearAll() {
+        removedIds.clear()
+    }
+}

@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.breakyuna.esjzone.R
 import com.breakyuna.esjzone.network.LoadFailureKind
+import com.breakyuna.esjzone.network.RemovedNovels
 import com.breakyuna.esjzone.novellibrary.novel.Chapter
 import com.breakyuna.esjzone.ui.designsystem.AppSpacing
 import com.breakyuna.esjzone.ui.designsystem.GlobalText as Text
@@ -34,6 +35,10 @@ internal fun ReaderChapterPasswordContent(
     onSubmit: (String) -> Unit,
     onComments: () -> Unit
 ) {
+    if (RemovedNovels.isRemoved(chapter.url)) {
+        Text(stringResource(R.string.novel_removed_chapter_desc), color = contentColor)
+        return
+    }
     // Never save the password in navigation, a ViewModel, or instance state.
     var password by remember(chapterIdentity(chapter)) { mutableStateOf("") }
     val focusManager = LocalFocusManager.current

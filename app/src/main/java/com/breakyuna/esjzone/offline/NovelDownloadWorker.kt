@@ -33,6 +33,7 @@ import com.breakyuna.esjzone.data.settings.SettingsDefaults
 import com.breakyuna.esjzone.network.Authorization
 import com.breakyuna.esjzone.network.EsjzoneClient
 import com.breakyuna.esjzone.network.EsjzoneUrls
+import com.breakyuna.esjzone.network.isNovelRemoved
 import com.breakyuna.esjzone.network.features.getNovelDetail
 import com.breakyuna.esjzone.network.external.CloudflareChallengeRequiredException
 import com.breakyuna.esjzone.novellibrary.novel.CategoryNovel
@@ -355,6 +356,12 @@ class NovelDownloadWorker(
             // A transfer may start after the initial wait; retry from the committed manifest.
             Result.retry()
         } catch (error: Exception) {
+            if (error.isNovelRemoved()) {
+                AppLogger.i("NovelDownloadWorker", "Novel removed on site; stopping download for $name")
+                sendResultNotification(rawUrl, notificationTitle(resolvedNovelName ?: name),
+                    applicationContext.getString(R.string.novel_removed_download_failed))
+                return@work Result.failure()
+            }
             AppLogger.e("NovelDownloadWorker", "Background novel download failed", error)
             if (generateSequence<Throwable>(error) { it.cause }.any {
                     it is CloudflareChallengeRequiredException

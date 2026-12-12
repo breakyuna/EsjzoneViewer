@@ -11,6 +11,9 @@ import com.breakyuna.esjzone.network.HtmlSelector
 import com.breakyuna.esjzone.network.JsoupHtmlSelector
 import com.breakyuna.esjzone.network.PageCacheTtl
 import com.breakyuna.esjzone.network.PageKind
+import com.breakyuna.esjzone.network.NovelRemovedException
+import com.breakyuna.esjzone.network.RemovedNovels
+import com.breakyuna.esjzone.network.isNovelRemoved
 import com.breakyuna.esjzone.network.readTextBounded
 import com.breakyuna.esjzone.offline.NovelDownloadStore
 import com.breakyuna.esjzone.novellibrary.component.resolveImageUrl
@@ -73,7 +76,10 @@ fun EsjzoneClient.getChapterDetail(
 
     val cacheKey = novelDetailCacheKey(authorization, targetUrl)
     if (!forceRefresh) StructuredChapterCache.read(cacheKey, targetUrl)?.let { return it }
-    val previousBody = StructuredChapterCache.read(cacheKey, targetUrl, Long.MAX_VALUE)?.body
+    val previous = StructuredChapterCache.read(cacheKey, targetUrl, Long.MAX_VALUE)
+    if (preferDownloaded && !forceRefresh && previous != null && RemovedNovels.isRemoved(targetUrl)) {
+        return previous
+    }
     AppLogger.i("GetChapterDetail", "Fetching ESJ chapter: ${chapter.name} at $targetUrl")
     var parsedHtml: String? = null
     var parsedDetail: DetailedChapter? = null
@@ -97,20 +103,21 @@ fun EsjzoneClient.getChapterDetail(
             onNetworkResult = { fetchedFromNetwork = it }
         )
     } catch (error: Exception) {
-        NovelDownloadStore.readChapter(targetUrl, novelUrl)
-            ?.let { downloaded ->
-            AppLogger.w(
-                "GetChapterDetail",
-                "Network unavailable; falling back to downloaded chapter: $targetUrl",
-                error
-            )
+        if (error.isNovelRemoved()) {
+            if (forceRefresh || !preferDownloaded) throw error
+            // getPage validates stale HTML with validatedDetail before starting the request.
+            return NovelDownloadStore.readChapter(targetUrl, novelUrl)
+                ?: previous ?: parsedDetail ?: throw error
+        }
+        NovelDownloadStore.readChapter(targetUrl, novelUrl)?.let { downloaded ->
+            AppLogger.w("GetChapterDetail", "Using downloaded chapter: $targetUrl", error)
             return downloaded
         }
         throw error
     }
 
     val parsed = validatedDetail(responseBody)
-    val detail = parsed.copy(body = parsed.body?.inheritLegacyPositions(previousBody))
+    val detail = parsed.copy(body = parsed.body?.inheritLegacyPositions(previous?.body))
     val reference = StructuredChapterCache.write(cacheKey, responseBody, detail)
     return detail.copy(sourceCacheReference = reference, servedFromNetwork = fetchedFromNetwork)
 }
@@ -135,6 +142,7 @@ fun EsjzoneClient.unlockPasswordProtectedChapter(
 ): DetailedChapter {
     val targetUrl = baseUrl?.let { EsjzoneUrls.resolve(chapter.url, it) }
         ?: EsjzoneUrls.resolve(chapter.url)
+    if (RemovedNovels.isRemoved(targetUrl)) throw NovelRemovedException(targetUrl)
     var fetchedFromNetwork = false
     val page = getPage(
         authorization, targetUrl, PageCacheTtl.CHAPTER, forceRefresh = true, pageKind = PageKind.CHAPTER,

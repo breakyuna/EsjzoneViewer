@@ -6,7 +6,11 @@ import com.breakyuna.esjzone.domain.reader.ReaderSearchHit
 import com.breakyuna.esjzone.domain.reader.sourceText
 import com.breakyuna.esjzone.network.Authorization
 import com.breakyuna.esjzone.network.EsjzoneClient
+import com.breakyuna.esjzone.network.NovelRemovedException
 import com.breakyuna.esjzone.network.PageCache
+import com.breakyuna.esjzone.network.PageCacheTtl
+import com.breakyuna.esjzone.network.RemovedNovels
+import com.breakyuna.esjzone.network.features.getChapterDetail
 import com.breakyuna.esjzone.network.StructuredChapterCache
 import com.breakyuna.esjzone.novellibrary.component.ChapterItem
 import com.breakyuna.esjzone.novellibrary.component.TextComponent
@@ -815,6 +819,49 @@ class StructuredDownloadStoreTest {
             assertTrue(target.walkTopDown().any { it.name.startsWith("chapter-") })
             assertFalse(root.walkTopDown().any { it.name.startsWith("chapter-") })
         } finally { cache.deleteRecursively(); target.deleteRecursively() }
+    }
+
+    @Test
+    fun removedNovelCanReadExpiredChapterWithoutRefreshingItsTimestamp() = withStorage {
+        val cache = Files.createTempDirectory("removed-chapter-").toFile()
+        PageCache.initializeDirectory(cache)
+        val target = chapter(1)
+        val key = EsjzoneClient.novelDetailCacheKey(auth, target.url)
+        val fetchedAt = System.currentTimeMillis() - PageCacheTtl.CHAPTER - 1000L
+        try {
+            PageCache.write(key, "fixture", fetchedAt)
+            requireNotNull(StructuredChapterCache.write(key, "fixture", detail(1)))
+            assertNull(StructuredChapterCache.read(key, target.url))
+            RemovedNovels.markRemoved(novelUrl)
+            val result = EsjzoneClient.getChapterDetail(auth, target, baseUrl = "https://www.esjzone.cc/", novelUrl = novelUrl)
+            assertEquals("正文 1", result.body!!.readerBlocks().single().sourceText())
+            assertFalse(result.servedFromNetwork)
+            assertEquals(fetchedAt, requireNotNull(PageCache.readEntry(key)).fetchedAt)
+            assertTrue(RemovedNovels.isRemoved(target.url))
+        } finally {
+            RemovedNovels.clearRemoved(novelUrl)
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun removedNovelStopsQueuedUnlockBeforeFirstPendingChapter() = withStorage {
+        save(1, listOf(chapter(1), chapter(2), chapter(3)))
+        NovelDownloadStore.updateCommonPassword(novelUrl, "fixture")
+        val progress = mutableListOf<DownloadProgress>()
+        RemovedNovels.markRemoved(novelUrl)
+        try {
+            assertThrows(NovelRemovedException::class.java) {
+                runBlocking {
+                    NovelDownloadStore.unlockChaptersWithCommonPassword(auth, novelUrl,
+                        setOf(chapter(2).url, chapter(3).url), "https://www.esjzone.cc/") { progress += it }
+                }
+            }
+            assertEquals(listOf(DownloadProgress(0, 2, "")), progress)
+            assertNotNull(NovelDownloadStore.readChapter(chapter(1).url))
+        } finally {
+            RemovedNovels.clearRemoved(novelUrl)
+        }
     }
 
     @Test

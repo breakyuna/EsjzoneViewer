@@ -15,6 +15,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import com.breakyuna.esjzone.network.Authorization
 import com.breakyuna.esjzone.network.LoadFailureKind
+import com.breakyuna.esjzone.network.RemovedNovels
+import com.breakyuna.esjzone.network.isNovelRemoved
 import com.breakyuna.esjzone.network.loadFailureKind
 import com.breakyuna.esjzone.network.features.getNovelDetail
 import com.breakyuna.esjzone.novellibrary.novel.Novel
@@ -64,6 +66,10 @@ class NovelDetailLoader(
                     }
                 }
                 val detail = detailPermits.withPermit {
+                    if (!retry && RemovedNovels.isRemoved(novel.url)) {
+                        failures[key] = LoadFailureKind.CLIENT
+                        return@launch
+                    }
                     withContext(Dispatchers.IO) {
                         fetchDetail(novel)
                     }
@@ -73,6 +79,7 @@ class NovelDetailLoader(
                 throw e
             } catch (e: Exception) {
                 failures[key] = e.loadFailureKind()
+                if (e.isNovelRemoved()) return@launch
                 com.breakyuna.esjzone.util.AppLogger.e("NovelDetailLoader", "Failed to load novel detail: $key", e)
             } finally {
                 if (jobs[key] === thisJob) jobs.remove(key)

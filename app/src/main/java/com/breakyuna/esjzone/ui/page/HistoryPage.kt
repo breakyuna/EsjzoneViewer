@@ -112,8 +112,10 @@ import com.breakyuna.esjzone.network.Authorization
 import com.breakyuna.esjzone.network.EsjzoneUrls
 import com.breakyuna.esjzone.network.LoadFailureKind
 import com.breakyuna.esjzone.network.LocalAuthorization
+import com.breakyuna.esjzone.network.RemovedNovels
 import com.breakyuna.esjzone.network.cancellablePageRequest
 import com.breakyuna.esjzone.network.features.getNovelDetail
+import com.breakyuna.esjzone.network.isNovelRemoved
 import com.breakyuna.esjzone.network.loadFailureKind
 import com.breakyuna.esjzone.novellibrary.novel.Chapter
 import com.breakyuna.esjzone.novellibrary.novel.FavoriteNovel
@@ -615,7 +617,9 @@ private fun LocalHistoryContent(
                         }
                         if (!adultAllowed && activity.isAdult == null) {
                             if (model.adultStatusFailures[activity.activityId] != null) {
-                                ErrorState(
+                                if (model.isRemoved(activity)) {
+                                    EmptyState(title = stringResource(R.string.novel_removed_title))
+                                } else ErrorState(
                                     title = stringResource(R.string.history_load_failed),
                                     message = stringResource(R.string.load_network_error),
                                     onRetry = { model.loadAdultStatus(activity) },
@@ -804,7 +808,9 @@ private fun CloudHistoryContent(
                                     }
                                 )
                             } else if (detailLoader.failures[key] != null) {
-                                ErrorState(
+                                if (RemovedNovels.isRemoved(history.url)) {
+                                    EmptyState(title = stringResource(R.string.novel_removed_title))
+                                } else ErrorState(
                                     title = stringResource(R.string.history_load_failed),
                                     message = stringResource(R.string.load_network_error),
                                     onRetry = { detailLoader.retry(history, requireAdultStatus = !adultAllowed) },
@@ -1067,6 +1073,8 @@ class LocalHistoryPageModel(private val authorization: Authorization) : AppState
     val adultStatusFailures = mutableStateMapOf<String, LoadFailureKind>()
     private val adultStatusJobs = mutableMapOf<String, Job>()
 
+    fun isRemoved(activity: LocalReadingActivity): Boolean = RemovedNovels.isRemoved(coverLookupUrl(activity))
+
     fun loadAdultStatus(activity: LocalReadingActivity) {
         val target = coverLookupUrl(activity)
         if (adultStatusJobs[activity.activityId]?.isActive == true) return
@@ -1084,12 +1092,18 @@ class LocalHistoryPageModel(private val authorization: Authorization) : AppState
                         } catch (_: Exception) {
                             null // An unavailable download directory must not prevent detail verification.
                         }
-                    } ?: cancellablePageRequest {
-                        val detail = PresentationAccess.client.getNovelDetail(
-                            authorization, FavoriteNovel(activity.novelName, target)
-                        )
-                        check(detail.adultStatusKnown)
-                        detail.isAdult
+                    } ?: run {
+                        if (RemovedNovels.isRemoved(target)) {
+                            adultStatusFailures[activity.activityId] = LoadFailureKind.CLIENT
+                            return@withPermit
+                        }
+                        cancellablePageRequest {
+                            val detail = PresentationAccess.client.getNovelDetail(
+                                authorization, FavoriteNovel(activity.novelName, target)
+                            )
+                            check(detail.adultStatusKnown)
+                            detail.isAdult
+                        }
                     }
                     withContext(Dispatchers.IO) {
                         PresentationAccess.database.localReadingActivityDao()
@@ -1100,7 +1114,11 @@ class LocalHistoryPageModel(private val authorization: Authorization) : AppState
                 throw error
             } catch (error: Exception) {
                 adultStatusFailures[activity.activityId] = error.loadFailureKind()
-                AppLogger.w("LocalHistoryPageModel", "Unable to verify history content classification", error)
+                if (error.isNovelRemoved()) {
+                    AppLogger.i("LocalHistoryPageModel", "Skipped content classification for removed novel")
+                } else {
+                    AppLogger.w("LocalHistoryPageModel", "Unable to verify history content classification", error)
+                }
             } finally {
                 adultStatusJobs.remove(activity.activityId)
             }
@@ -1233,7 +1251,9 @@ class LocalHistoryPageModel(private val authorization: Authorization) : AppState
             synchronized(detailCovers) { detailCovers[key] }?.let { (time, source) ->
                 if (source.url.isNotBlank() || System.currentTimeMillis() - time < 5 * 60_000L) return@withPermit source
             }
-            val source = try {
+            val source = if (RemovedNovels.isRemoved(target)) {
+                CoverSource(state = CoverState.Missing)
+            } else try {
                 val detail = cancellablePageRequest {
                     PresentationAccess.client.getNovelDetail(authorization, FavoriteNovel(activity.novelName, target))
                 }
@@ -1255,8 +1275,13 @@ class LocalHistoryPageModel(private val authorization: Authorization) : AppState
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                AppLogger.w("LocalHistoryPageModel", "Failed to recover local history cover", e)
-                CoverSource(state = CoverState.Failed(e.coverFailure()))
+                if (e.isNovelRemoved()) {
+                    AppLogger.i("LocalHistoryPageModel", "Skipped cover lookup for removed novel")
+                    CoverSource(state = CoverState.Missing)
+                } else {
+                    AppLogger.w("LocalHistoryPageModel", "Failed to recover local history cover", e)
+                    CoverSource(state = CoverState.Failed(e.coverFailure()))
+                }
             }
             synchronized(detailCovers) { detailCovers[key] = System.currentTimeMillis() to source }
             source

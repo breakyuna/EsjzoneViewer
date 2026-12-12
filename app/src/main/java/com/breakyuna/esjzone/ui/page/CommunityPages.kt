@@ -439,6 +439,12 @@ class ForumPostPage(private val topic: ForumTopic) : AppDestination {
                                 onRetry = model::retry,
                             )
                         }
+                    is CommunityState.Removed ->
+                        EmptyState(
+                            title = stringResource(R.string.novel_removed_title),
+                            message = stringResource(R.string.novel_removed_desc),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     is CommunityState.Empty ->
                         EmptyState(
                             title = stringResource(R.string.forum_threads_empty),

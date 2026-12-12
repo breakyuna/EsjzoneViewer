@@ -23,7 +23,9 @@ import kotlinx.coroutines.sync.withPermit
 import com.breakyuna.esjzone.network.Authorization
 import com.breakyuna.esjzone.network.EsjzoneUrls
 import com.breakyuna.esjzone.network.LoadFailureKind
+import com.breakyuna.esjzone.network.RemovedNovels
 import com.breakyuna.esjzone.network.cancellablePageRequest
+import com.breakyuna.esjzone.network.isNovelRemoved
 import com.breakyuna.esjzone.network.loadFailureKind
 import com.breakyuna.esjzone.network.features.CloudViewReports
 import com.breakyuna.esjzone.network.features.getChapterDetail
@@ -81,6 +83,7 @@ class ChapterPageModel(
         data object Loading : State()
         data object SecurityCheck : State()
         data object Empty : State()
+        data object NovelRemoved : State()
         data object UnsupportedExternalLink : State()
         data object VerificationRequired : State()
         data object WebViewUnavailable : State()
@@ -101,7 +104,9 @@ class ChapterPageModel(
             val verificationStorageUnavailable: Boolean = false,
             val verificationOffset: Int = 0,
             val nextFailed: Boolean = false,
-            val previousFailed: Boolean = false
+            val previousFailed: Boolean = false,
+            val nextRemoved: Boolean = false,
+            val previousRemoved: Boolean = false
         ) : State()
     }
 
@@ -257,6 +262,13 @@ class ChapterPageModel(
                 if (isCurrentSession(currentSession)) mutableState.value = State.ExternalStorageUnavailable
                 return@launch
             } catch (error: Exception) {
+                if (error.isNovelRemoved()) {
+                    if (isCurrentSession(currentSession)) {
+                        mutableState.value = State.NovelRemoved
+                    }
+                    AppLogger.i("ChapterPageModel", "Chapter unavailable; novel removed on site: ${chapter.name}")
+                    return@launch
+                }
                 if (isCurrentSession(currentSession)) {
                     mutableState.value = State.Error(error.loadFailureKind())
                 }
@@ -321,7 +333,7 @@ class ChapterPageModel(
 
     /** Submit for one inline gate without replacing the rest of the reading window. */
     fun submitChapterPassword(target: Chapter, password: String) {
-        if (password.isBlank()) return
+        if (password.isBlank() || RemovedNovels.isRemoved(target.url)) return
         val key = chapterKey(target)
         val currentSession = synchronized(lock) {
             if (loadedChapters.none { sameChapter(it.chapter, target) && it.requiresPassword } ||
@@ -759,13 +771,21 @@ class ChapterPageModel(
             // Register before starting, including completion cleanup for cancellation before dispatch.
             val pending = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
                 val detail = try {
-                    cancellablePageRequest {
-                        PresentationAccess.client.getChapterDetail(authorization, chapter, novelUrl = downloadNovelUrl)
+                    if (RemovedNovels.isRemoved(chapter.url)) {
+                        PresentationAccess.downloads.readChapter(chapter.url, downloadNovelUrl)
+                    } else {
+                        cancellablePageRequest {
+                            PresentationAccess.client.getChapterDetail(authorization, chapter, novelUrl = downloadNovelUrl)
+                        }
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    AppLogger.w("ChapterPageModel", "Prefetch failed for chapter ${chapter.name}", e)
+                    if (e.isNovelRemoved()) {
+                        AppLogger.i("ChapterPageModel", "Skipped prefetch for removed novel chapter ${chapter.name}")
+                    } else {
+                        AppLogger.w("ChapterPageModel", "Prefetch failed for chapter ${chapter.name}", e)
+                    }
                     null
                 }
                 currentCoroutineContext().ensureActive()
@@ -798,6 +818,7 @@ class ChapterPageModel(
             name = "",
             url = EsjzoneUrls.resolve(downloadNovelUrl ?: return false)
         )
+        if (RemovedNovels.isRemoved(source.url)) return false
         val fetchedCatalog = try {
             val detail = cancellablePageRequest {
                 PresentationAccess.client.getNovelDetail(authorization, source, forceRefresh = true)
@@ -814,11 +835,15 @@ class ChapterPageModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            AppLogger.w(
-                "ChapterPageModel",
-                "Failed to load canonical chapter order for novel $novelId",
-                e
-            )
+            if (e.isNovelRemoved()) {
+                AppLogger.i("ChapterPageModel", "Skipped canonical chapter order for removed novel $novelId")
+            } else {
+                AppLogger.w(
+                    "ChapterPageModel",
+                    "Failed to load canonical chapter order for novel $novelId",
+                    e
+                )
+            }
             null
         }
 
@@ -849,6 +874,7 @@ class ChapterPageModel(
             val previous = first?.let { adjacentChapter(it.chapter, -1) }
             val next = last?.let { adjacentChapter(it.chapter, 1) }
             if (hasCanonicalOrderLocked()) verifications.retainTargets(previous, next)
+            val orderRemoved = orderFailed && downloadNovelUrl?.let(RemovedNovels::isRemoved) == true
             // Publish while holding the same lock used for the snapshot. This
             // prevents a slower completion from overwriting a newer window
             // after another append/prepend has already published it.
@@ -866,7 +892,9 @@ class ChapterPageModel(
                 verificationStorageUnavailable = verifications.current?.storageUnavailable == true,
                 verificationOffset = verifications.current?.offset ?: 0,
                 nextFailed = orderFailed || failedAppendChapterKey != null,
-                previousFailed = orderFailed || failedPrependChapterKey != null
+                previousFailed = orderFailed || failedPrependChapterKey != null,
+                nextRemoved = orderRemoved || (failedAppendChapterKey != null && next != null && RemovedNovels.isRemoved(next.url)),
+                previousRemoved = orderRemoved || (failedPrependChapterKey != null && previous != null && RemovedNovels.isRemoved(previous.url))
             )
         }
     }

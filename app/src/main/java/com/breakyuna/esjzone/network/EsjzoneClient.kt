@@ -412,7 +412,16 @@ object EsjzoneClient {
             if (PageResponsePolicy.hasScriptLoginRedirect(responseData.body)) {
                 persistentCookieJar?.invalidateVerification(authorization)
             }
+            if (validation.novelRemoved) {
+                RemovedNovels.markRemoved(url)
+                val error = NovelRemovedException(url)
+                owner.completeExceptionally(error)
+                throw error
+            }
             if (validation.trusted) {
+                if (pageKind == PageKind.DETAIL || pageKind == PageKind.CHAPTER) {
+                    RemovedNovels.clearRemoved(url)
+                }
                 validateBody?.invoke(responseData.body)
                 flight.checkRemaining()
                 requestCookieJar.commitDeferredResponses()
@@ -490,6 +499,7 @@ object EsjzoneClient {
     fun clearPageCache() {
         cacheEpoch.incrementAndGet()
         inFlightPages.clear()
+        RemovedNovels.clearAll()
         var failure: Exception? = null
         listOf<() -> Unit>(
             NovelDetailCache::clear,

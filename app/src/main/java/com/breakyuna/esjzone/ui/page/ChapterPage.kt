@@ -1723,8 +1723,8 @@ class ChapterPage(
         }
 
         LaunchedEffect(pendingSeekLocation, result?.chapters, displayItems, paginationReady, scriptReady, pagedMode,
-            readerBodyStartOffset, initialScrollPrimed, entryAnimationFinished, positionRestoreAttempt) {
-            if (!entryAnimationFinished || !initialScrollPrimed || !paginationReady || !scriptReady) return@LaunchedEffect
+            readerBodyStartOffset, initialScrollPrimed, positionRestoreAttempt) {
+            if (!initialScrollPrimed || !paginationReady || !scriptReady) return@LaunchedEffect
             val target = pendingSeekLocation ?: return@LaunchedEffect
             val startIndex = firstItemByChapter[chapterIdentity(target.chapter)] ?: run {
                 val loaded = chapterPageModel.state.value as? ChapterPageModel.State.Result
@@ -1851,8 +1851,8 @@ class ChapterPage(
             state is ChapterPageModel.State.Loading || state is ChapterPageModel.State.SecurityCheck ||
             (result != null && (!initialScrollPrimed || !scriptReady || !paginationReady ||
                 (resumePending && !requestedChapterLocked) || pendingSeekLocation != null))
-        LaunchedEffect(entryAnimationFinished, waitingForEntryPosition, result, displayItems, pagedMode) {
-            if (entryContentRevealed || !entryAnimationFinished || waitingForEntryPosition) return@LaunchedEffect
+        LaunchedEffect(waitingForEntryPosition, result, displayItems, pagedMode) {
+            if (entryContentRevealed || waitingForEntryPosition) return@LaunchedEffect
             if (result != null) {
                 val laidOut = kotlinx.coroutines.withTimeoutOrNull(2000L) {
                     snapshotFlow {
@@ -1871,11 +1871,18 @@ class ChapterPage(
         // the body again when unlocking starts its deferred exact restoration.
         val entryCoverVisible = !entryContentRevealed || positionRestoreFailed || (result != null && resumePositioning)
         val onEntryReady = com.breakyuna.esjzone.ui.navigation.LocalReaderEntryReady.current
+        var entryReadyLogged by remember(firstContentStarted) { mutableStateOf(false) }
         LaunchedEffect(entryCoverVisible, positionRestoreFailed) {
-            if (!entryCoverVisible || positionRestoreFailed) {
+            if (!entryReadyLogged && (!entryCoverVisible || positionRestoreFailed)) {
+                entryReadyLogged = true
                 withFrameNanos { }
                 AppLogger.i("ReaderTiming", "entryReadyMs=${(System.nanoTime() - firstContentStarted) / 1_000_000} " +
                     "positionFailed=$positionRestoreFailed")
+            }
+        }
+        // Defer background maintenance scans until the navigation slide settles.
+        LaunchedEffect(entryCoverVisible, positionRestoreFailed, entryAnimationFinished) {
+            if (entryAnimationFinished && (!entryCoverVisible || positionRestoreFailed)) {
                 onEntryReady()
             }
         }
@@ -2080,6 +2087,7 @@ class ChapterPage(
             .ifEmpty { result?.chapters?.map { it.chapter }.orEmpty() }
         com.breakyuna.esjzone.ui.reader.ReaderEntryPresentation(
             contentVisible = !entryCoverVisible,
+            animateReveal = entryAnimationFinished,
             background = readerBackgroundColor,
             backgroundPainter = backgroundPainter,
             transparency = imageBackground.transparency,
@@ -2165,8 +2173,8 @@ class ChapterPage(
                 Box(modifier = Modifier.fillMaxSize().onSizeChanged { size ->
                     if (pagedMode && readerViewport == IntSize.Zero) readerViewport = size
                 }) {
-                    if (entryAnimationFinished && (entryContentRevealed || result == null ||
-                            (initialScrollPrimed && !restoreLookupPending && scriptReady))) {
+                    if (entryContentRevealed || result == null ||
+                            (initialScrollPrimed && !restoreLookupPending && scriptReady)) {
                     if (!pagedMode || state !is ChapterPageModel.State.Result) {
                     ReaderScrollGlowSurface(
                         background = imageBackdrop.bitmap.takeIf { customBackground && !pagedMode },
@@ -2223,6 +2231,22 @@ class ChapterPage(
                                         )
                                     }
                                 }
+                            }
+                        }
+
+                        is ChapterPageModel.State.NovelRemoved -> item(key = "reader-novel-removed") {
+                            Column {
+                                ReaderChapterHeading(
+                                    currentChapterName,
+                                    readerSettings,
+                                    readerContentColor,
+                                    readerTextTransform
+                                )
+                                ReaderFeedbackState(
+                                    title = stringResource(R.string.novel_removed_title),
+                                    message = stringResource(R.string.novel_removed_chapter_desc),
+                                    isError = false
+                                )
                             }
                         }
 
@@ -2373,7 +2397,7 @@ class ChapterPage(
                                 }
                             }
                             if (hasPreviousRetry) item(key = "reader-previous-retry") {
-                                ReaderBoundaryRetry { chapterPageModel.retryBoundary(false) }
+                                ReaderBoundaryFeedback(readerResult.previousRemoved) { chapterPageModel.retryBoundary(false) }
                             }
                             items(items = displayItems, key = ReaderDisplayItem::key) { item ->
                                 if (item.ordinal == 0) {
@@ -2442,7 +2466,7 @@ class ChapterPage(
                             }
 
                             if (readerResult.nextFailed) item(key = "reader-next-retry") {
-                                ReaderBoundaryRetry { chapterPageModel.retryBoundary(true) }
+                                ReaderBoundaryFeedback(readerResult.nextRemoved) { chapterPageModel.retryBoundary(true) }
                             }
                             if (showNextLoading) {
                                 item(key = "reader-loading-next") {
@@ -2609,7 +2633,10 @@ class ChapterPage(
                             }
                         } else if ((atNextBoundary && result.nextFailed) || (atPreviousBoundary && result.previousFailed)) {
                             Surface(modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp), shape = MaterialTheme.shapes.medium) {
-                                ReaderBoundaryRetry { chapterPageModel.retryBoundary(atNextBoundary && result.nextFailed) }
+                                val forward = atNextBoundary && result.nextFailed
+                                ReaderBoundaryFeedback(if (forward) result.nextRemoved else result.previousRemoved) {
+                                    chapterPageModel.retryBoundary(forward)
+                                }
                             }
                         } else if (!visiblePaginationReady ||
                             (atPreviousBoundary && showPreviousLoading) ||
@@ -3550,7 +3577,11 @@ private fun sameReaderChapter(first: Chapter, second: Chapter): Boolean =
     chapterIdentity(first) == chapterIdentity(second)
 
 @Composable
-private fun ReaderBoundaryRetry(onRetry: () -> Unit) {
+private fun ReaderBoundaryFeedback(removed: Boolean, onRetry: () -> Unit) {
+    if (removed) {
+        Text(stringResource(R.string.novel_removed_chapter_desc), Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.reader_boundary_failed), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
         TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }

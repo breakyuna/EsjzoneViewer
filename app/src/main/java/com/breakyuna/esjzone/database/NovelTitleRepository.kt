@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.breakyuna.esjzone.app.PresentationAccess
 import com.breakyuna.esjzone.network.Authorization
 import com.breakyuna.esjzone.network.EsjzoneUrls
+import com.breakyuna.esjzone.network.RemovedNovels
 import com.breakyuna.esjzone.network.cancellablePageRequest
 import com.breakyuna.esjzone.network.features.getNovelDetail
 import com.breakyuna.esjzone.novellibrary.novel.FavoriteNovel
@@ -49,7 +50,7 @@ object NovelTitleRepository {
             database.readingStatDao().forBook(readingStatisticsBookKey(id, url))
                 .firstNotNullOfOrNull { validNovelTitle(it.bookName, id, url).takeIf(String::isNotBlank) }
                 ?.let { return@withContext it }
-            if (authorization == null) return@withContext ""
+            if (authorization == null || RemovedNovels.isRemoved(url)) return@withContext ""
             validNovelTitle(cancellablePageRequest {
                 PresentationAccess.client.getNovelDetail(authorization, FavoriteNovel("", url))
             }.name, id, url)

@@ -1060,4 +1060,11 @@
     <string name="reader_name_replace_regex">Regex</string>
     <string name="reader_name_replace_rule_enabled">Enabled</string>
     <string name="reader_name_replace_invalid_regex">Invalid or unsupported regex (lookaround and backreferences are unsupported)</string>
+    <string name="novel_removed_title">Novel removed or deleted</string>
+    <string name="novel_removed_desc">This novel is no longer available on the site. Any locally saved content can still be viewed offline.</string>
+    <string name="novel_removed_local_only">This novel may have been removed or deleted on the site; showing local content only</string>
+    <string name="novel_removed_comments_title">Comments unavailable</string>
+    <string name="novel_removed_comments_desc">This novel may have been removed or deleted on the site.</string>
+    <string name="novel_removed_chapter_desc">This novel may have been removed or deleted on the site and online chapters cannot be loaded.</string>
+    <string name="novel_removed_download_failed">Novel may have been removed or deleted; download stopped</string>
 </resources>

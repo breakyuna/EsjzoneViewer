@@ -197,6 +197,7 @@ import com.breakyuna.esjzone.ui.product.NovelMetricModel
 import com.breakyuna.esjzone.ui.product.NovelTag
 import com.breakyuna.esjzone.ui.product.NovelTagModel
 import com.breakyuna.esjzone.ui.product.LoadingSkeleton
+import com.breakyuna.esjzone.ui.product.EmptyState
 import com.breakyuna.esjzone.ui.product.ErrorState
 import com.breakyuna.esjzone.ui.product.OfflineState
 import com.breakyuna.esjzone.ui.navigation.BooleanStateHolder
@@ -241,8 +242,12 @@ class NovelPage(
         val cleanupState by screenModel.cleanupState.collectAsStateWithLifecycle()
         val snackbar = remember { SnackbarHostState() }
         val refreshFailure = (state as? NovelPageModel.State.Result)?.refreshFailure
+        val removedRemotely = (state as? NovelPageModel.State.Result)?.removedRemotely == true
         val refreshFailedMessage = stringResource(R.string.member_refresh_failed)
         val retryLabel = stringResource(R.string.retry)
+        LaunchedEffect(removedRemotely) {
+            if (removedRemotely) commentModel.markNovelRemoved()
+        }
         LaunchedEffect(refreshFailure) {
             if (refreshFailure != null && snackbar.showSnackbar(
                     message = refreshFailedMessage, actionLabel = retryLabel
@@ -365,7 +370,7 @@ class NovelPage(
             ) {
                 RebuiltDetailTopBar(
                     title = detailed?.name?.takeIf(String::isNotBlank) ?: novel.name,
-                    showTitle = heroScrolledAway && state !is NovelPageModel.State.Error,
+                    showTitle = heroScrolledAway && state !is NovelPageModel.State.Error && state !is NovelPageModel.State.Removed,
                     onBack = { navigator.pop() },
                     onOpenExternal = {
                         openSystemBrowser(
@@ -387,7 +392,7 @@ class NovelPage(
                             }
                         })
                     }
-                    is NovelPageModel.State.Error -> NovelDetailContent()
+                    is NovelPageModel.State.Error, NovelPageModel.State.Removed -> NovelDetailContent()
 
                     is NovelPageModel.State.Result -> {
                         val detailed = snapshot.detailed
@@ -480,13 +485,22 @@ class NovelPage(
                             navigator = navigator,
                             context = context,
                             downloaded = downloaded,
-                            onDownloadedChange = { downloaded = it }
+                            onDownloadedChange = { downloaded = it },
+                            removedRemotely = snapshot.removedRemotely
                         )
                     }
                 }
 
                 val error = state as? NovelPageModel.State.Error
-                if (error != null) {
+                if (state is NovelPageModel.State.Removed) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        EmptyState(
+                            title = stringResource(R.string.novel_removed_title),
+                            message = stringResource(R.string.novel_removed_desc),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                } else if (error != null) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         if (error.failure == LoadFailureKind.NETWORK) {
                             OfflineState(modifier = Modifier.fillMaxWidth(), onRetry = screenModel::retry)
@@ -524,7 +538,7 @@ class NovelPage(
                         content = detailItems.chapters
                     )
                 }
-                if (detailed != null) CommentComposerHost(model = commentModel)
+                if (detailed != null && !removedRemotely) CommentComposerHost(model = commentModel)
             }
         }
 
@@ -686,7 +700,8 @@ private fun novelDetailItems(
     navigator: AppNavigator,
     context: Context,
     downloaded: DownloadedNovelManifest?,
-    onDownloadedChange: (DownloadedNovelManifest?) -> Unit
+    onDownloadedChange: (DownloadedNovelManifest?) -> Unit,
+    removedRemotely: Boolean = false
 ): NovelDetailContent {
     val orderedChapters = detailed.chapterList.orderedChapters
     val passwordRequiredChapterKeys = remember(downloaded) {
@@ -748,6 +763,35 @@ private fun novelDetailItems(
     }
 
     return NovelDetailContent(overview = {
+        if (removedRemotely) {
+            item(key = "detail-removed-notice", contentType = "novel-removed-notice") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AppShapes.standard,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.novel_removed_local_only),
+                            style = AppTypography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
         if (detailed.tags.isNotEmpty()) {
             item(key = "detail-tags", contentType = "novel-tags") {
                 RebuiltNovelTags(
@@ -837,6 +881,7 @@ private fun novelDetailItems(
                         onDownloadedChange = onDownloadedChange,
                         onExportTxt = onExportTxt,
                         onExportEpub = onExportEpub,
+                        removedRemotely = removedRemotely,
                         modifier = if (detailed.forumUrl.isBlank()) {
                             Modifier.fillMaxWidth()
                         } else {
@@ -1493,6 +1538,7 @@ private fun NovelDownloadActions(
     onDownloadedChange: (DownloadedNovelManifest?) -> Unit,
     onExportTxt: () -> Unit,
     onExportEpub: () -> Unit,
+    removedRemotely: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -1585,7 +1631,7 @@ private fun NovelDownloadActions(
     }
 
     fun enqueueDownload(selectedUrls: Set<String>? = null) {
-        if (downloading || preflighting || novel.chapterList.orderedChapters.isEmpty()) return
+        if (removedRemotely || downloading || preflighting || novel.chapterList.orderedChapters.isEmpty()) return
         pausing = false
         val selectedKeys = selectedUrls?.map(com.breakyuna.esjzone.offline.NovelDownloadStore::chapterKey)?.toSet()
         val targetChapters = novel.chapterList.orderedChapters.filter { chapter ->
@@ -1829,6 +1875,7 @@ private fun NovelDownloadActions(
             downloading = downloading,
             preparing = preflighting,
             batchUnlocking = batchUnlocking,
+            removedRemotely = removedRemotely,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             onDismiss = { showSheet = false },
             onDownload = { enqueueDownload() },
@@ -1864,7 +1911,7 @@ private fun NovelDownloadActions(
         )
     }
 
-    if (showChapterSelection) {
+    if (showChapterSelection && !removedRemotely) {
         DownloadChapterSelectionDialog(
             novel = novel,
             downloaded = downloaded,
@@ -1902,7 +1949,7 @@ private fun NovelDownloadActions(
         )
     }
 
-    if (showCommonPasswordDialog) {
+    if (showCommonPasswordDialog && !removedRemotely) {
         var passwordInput by rememberSaveable(novel.url) { mutableStateOf(downloaded?.commonPassword.orEmpty()) }
         AlertDialog(
             onDismissRequest = { if (!batchUnlocking) showCommonPasswordDialog = false },
@@ -1941,7 +1988,7 @@ private fun NovelDownloadActions(
         )
     }
 
-    if (unlockingRecord != null) {
+    if (unlockingRecord != null && !removedRemotely) {
         val defaultPassword = remember(unlockingRecord) { downloaded?.commonPassword.orEmpty() }
         var passwordInput by remember(unlockingRecord) { mutableStateOf(defaultPassword) }
         var saveAsCommon by remember(unlockingRecord) { mutableStateOf(false) }
@@ -2064,6 +2111,7 @@ private fun NovelDownloadSheet(
     downloading: Boolean,
     preparing: Boolean,
     batchUnlocking: Boolean,
+    removedRemotely: Boolean = false,
     sheetState: SheetState,
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
@@ -2279,7 +2327,7 @@ private fun NovelDownloadSheet(
                             ) {
                                 TextButton(
                                     onClick = onBatchUnlock,
-                                    enabled = !batchUnlocking && !downloading
+                                    enabled = !removedRemotely && !batchUnlocking && !downloading
                                 ) {
                                     Text(
                                         if (hasCommon) {
@@ -2322,7 +2370,7 @@ private fun NovelDownloadSheet(
                                     )
                                     TextButton(
                                         onClick = { onUnlockChapter(record) },
-                                        enabled = !batchUnlocking && !downloading
+                                        enabled = !removedRemotely && !batchUnlocking && !downloading
                                     ) {
                                         Text(stringResource(R.string.novel_download_unlock_chapter))
                                     }
@@ -2372,12 +2420,12 @@ private fun NovelDownloadSheet(
                 }
             } else {
                 OutlinedButton(
-                    enabled = total > 0,
+                    enabled = total > 0 && !removedRemotely,
                     onClick = onSelectChapters,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
                 ) { Text(stringResource(R.string.novel_download_select_chapters)) }
                 FilledTonalButton(
-                    enabled = total > 0,
+                    enabled = total > 0 && !removedRemotely,
                     onClick = onDownload,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     shape = AppShapes.standard

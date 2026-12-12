@@ -567,9 +567,14 @@ private val pageSlideSpec = tween<IntOffset>(AppMotion.expressive, easing = AppM
 
 /** The previous entry (including tab chrome) stays in place under the new page. */
 @OptIn(ExperimentalAnimationApi::class)
-internal fun <T : Any> AnimatedContentTransitionScope<Scene<T>>.pagePushContentTransform(): ContentTransform =
-    slideInHorizontally(pageSlideSpec) { it } togetherWith
-        veilOut(tween(AppMotion.expressive), targetColor = Color.Black.copy(alpha = 0.12f))
+internal fun <T : Any> AnimatedContentTransitionScope<Scene<T>>.pagePushContentTransform(
+    durationMillis: Int = AppMotion.expressive
+): ContentTransform =
+    slideInHorizontally(
+        if (durationMillis == AppMotion.expressive) pageSlideSpec
+        else tween(durationMillis, easing = AppMotion.standardEasing)
+    ) { it } togetherWith
+        veilOut(tween(durationMillis), targetColor = Color.Black.copy(alpha = 0.12f))
 
 @OptIn(ExperimentalAnimationApi::class)
 internal fun <T : Any> AnimatedContentTransitionScope<Scene<T>>.pagePopContentTransform(
@@ -599,6 +604,10 @@ private val authGateMotion = NavDisplay.transitionSpec {
     (fadeIn(tween(AppMotion.fadeThroughEnter, delayMillis = AppMotion.fadeThroughExit)) +
         scaleIn(tween(AppMotion.fadeThroughEnter, delayMillis = AppMotion.fadeThroughExit),
             initialScale = 0.96f)) togetherWith fadeOut(tween(AppMotion.fadeThroughExit))
+}
+
+private val readerEntryMotion = NavDisplay.transitionSpec {
+    pagePushContentTransform(durationMillis = AppMotion.standard)
 }
 
 internal fun canShowAppUpdates(destination: NavKey?, authorization: Authorization?): Boolean =
@@ -792,7 +801,7 @@ fun AppNavigation() {
                             }
                         }
                     }
-                    entry<AppNavKey.Reader> { key ->
+                    entry<AppNavKey.Reader>(metadata = readerEntryMotion) { key ->
                         DisposableEffect(key) {
                             readyReader = null
                             onDispose { if (readyReader == key) readyReader = null }
