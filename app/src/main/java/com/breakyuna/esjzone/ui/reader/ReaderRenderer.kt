@@ -235,6 +235,9 @@ private fun ReaderParagraphBlock(
     val layoutStyle = remember(block, textStyle, inlineContent, textMeasurer, density, textTransform) {
         readerRubyParagraphStyle(block, textStyle, inlineContent, textMeasurer, density, textTransform)
     }
+    val (signature, sourceSignature) = remember(block, paragraph.text) {
+        ReaderUnderlines.signatures(block, paragraph.text)
+    }
     ReaderUnderlineText(
         text = paragraph,
         inlineContent = inlineContent,
@@ -244,8 +247,8 @@ private fun ReaderParagraphBlock(
         enabled = enabled,
         bookmarkMargin = bookmarkMargin,
         blockIndex = blockIndex,
-        signature = remember(block, paragraph) { ReaderUnderlines.signature(block, paragraph.text) },
-        sourceSignature = remember(block) { ReaderUnderlines.sourceSignature(block) },
+        signature = signature,
+        sourceSignature = sourceSignature,
         textOffsets = textOffsets,
         underlines = underlines,
         onUnderline = onUnderline,
@@ -294,6 +297,9 @@ private fun ReaderTextBlock(
     val layoutStyle = remember(block, textStyle, inlineContent, textMeasurer, density, textTransform) {
         readerRubyParagraphStyle(block, textStyle, inlineContent, textMeasurer, density, textTransform)
     }
+    val (signature, sourceSignature) = remember(block, text.text) {
+        ReaderUnderlines.signatures(block, text.text)
+    }
     ReaderUnderlineText(
         text = text,
         inlineContent = inlineContent,
@@ -303,8 +309,8 @@ private fun ReaderTextBlock(
         enabled = enabled,
         bookmarkMargin = bookmarkMargin,
         blockIndex = blockIndex,
-        signature = remember(block, text) { ReaderUnderlines.signature(block, text.text) },
-        sourceSignature = remember(block) { ReaderUnderlines.sourceSignature(block) },
+        signature = signature,
+        sourceSignature = sourceSignature,
         textOffsets = textOffsets,
         underlines = underlines,
         onUnderline = onUnderline,

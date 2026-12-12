@@ -25,6 +25,7 @@ import com.breakyuna.esjzone.ui.navigation.AppStateViewModel
 import com.breakyuna.esjzone.ui.navigation.rememberAppViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,8 +66,7 @@ internal fun ReaderContentsSheet(
     chapters: List<Chapter>,
     currentChapter: Chapter,
     novelId: String,
-    bookmarks: List<Bookmark>,
-    underlines: Map<String, List<ReaderUnderline>>,
+    marks: ReaderUnderlinesModel,
     onChapterSelected: (Chapter) -> Unit,
     onUnderlineSelected: (Chapter, ReaderUnderline) -> Unit,
     onBookmarkSelected: (Chapter, Bookmark) -> Unit,
@@ -74,7 +74,7 @@ internal fun ReaderContentsSheet(
     novelUrl: String = ""
 ) {
     AppSideSheet(visible = visible, edge = AppSideSheetEdge.START, onDismissRequest = onDismiss) {
-        ReaderContentsContent(chapters, currentChapter, novelId, bookmarks, underlines,
+        ReaderContentsContent(chapters, currentChapter, novelId, marks,
             onChapterSelected, onUnderlineSelected, onDismiss, novelUrl, onBookmarkSelected)
     }
 }
@@ -85,8 +85,7 @@ internal fun ReaderContentsContent(
     chapters: List<Chapter>,
     currentChapter: Chapter,
     novelId: String,
-    bookmarks: List<Bookmark>,
-    underlines: Map<String, List<ReaderUnderline>>,
+    marks: ReaderUnderlinesModel,
     onChapterSelected: (Chapter) -> Unit,
     onUnderlineSelected: (Chapter, ReaderUnderline) -> Unit,
     onDismiss: () -> Unit,
@@ -126,8 +125,26 @@ internal fun ReaderContentsContent(
     }
     val tocRows = tocSnapshot.rows
 
-    val bookBookmarks by produceState<List<Pair<Chapter, Bookmark>>>(emptyList(), chapters, bookmarks, novelId) {
-        value = withContext(Dispatchers.Default) {
+    var loadBookmarks by remember(novelId) { mutableStateOf(false) }
+    var loadUnderlines by remember(novelId) { mutableStateOf(false) }
+    if (!loadBookmarks || !loadUnderlines) {
+        LaunchedEffect(pager, novelId) {
+            snapshotFlow { Triple(pager.currentPage, pager.targetPage, pager.currentPageOffsetFraction) }
+                .collect { (page, target, offset) ->
+                    if (page == 1 || target == 1 || (page == 0 && target != 2 && offset > 0f) ||
+                        (page == 2 && target != 0 && offset < 0f)) loadBookmarks = true
+                    if (page == 2 || target == 2 || (page == 1 && offset > 0f)) loadUnderlines = true
+                }
+        }
+    }
+    val bookmarks by remember(loadBookmarks, marks, chapters, novelId) {
+        if (loadBookmarks) marks.bookmarks(chapters, novelId) else flowOf(emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val underlines by remember(loadUnderlines, marks, chapters, currentChapter) {
+        if (loadUnderlines) marks.underlines(chapters, currentChapter) else flowOf(emptyMap())
+    }.collectAsStateWithLifecycle(initialValue = emptyMap())
+    val bookBookmarks by produceState<List<Pair<Chapter, Bookmark>>>(emptyList(), loadBookmarks, chapters, bookmarks, novelId) {
+        value = if (!loadBookmarks) emptyList() else withContext(Dispatchers.Default) {
             val catalog = chapters.associateBy(::chapterIdentity)
             bookmarks.filter { (novelId.isNotBlank() && it.novelId == novelId) ||
                 bookmarkChapterIdentity(it) in catalog }
@@ -138,8 +155,8 @@ internal fun ReaderContentsContent(
                 }
         }
     }
-    val bookUnderlines by produceState<List<Pair<Chapter, ReaderUnderline>>>(emptyList(), chapters, currentChapter, underlines) {
-        value = withContext(Dispatchers.Default) {
+    val bookUnderlines by produceState<List<Pair<Chapter, ReaderUnderline>>>(emptyList(), loadUnderlines, chapters, currentChapter, underlines) {
+        value = if (!loadUnderlines) emptyList() else withContext(Dispatchers.Default) {
             (chapters + currentChapter).distinctBy(::chapterIdentity).flatMap { chapter ->
                 underlines[chapterIdentity(chapter)].orEmpty()
                     .sortedWith(compareBy<ReaderUnderline> { it.blockIndex }.thenBy { it.start })

@@ -11,6 +11,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PageCacheStorageTest {
+    @Test fun derivedWriteInheritsSourceAgeAndRejectsOldOrMissingBodies() {
+        val directory = Files.createTempDirectory("derived-age-").toFile()
+        PageCache.initializeDirectory(directory)
+        try {
+            val fetchedAt = System.currentTimeMillis() - 2_000L
+            assertTrue(PageCache.write("source", "body", fetchedAt))
+            assertNotNull(PageCache.writeDerived("source", "body", "parsed"))
+            val derived = PageCache.structuredKey("source")
+            assertEquals(fetchedAt, requireNotNull(PageCache.readEntry(derived, sourceKey = "source")).fetchedAt)
+            assertTrue(PageCache.write("source", "replacement"))
+            assertNull(PageCache.writeDerived("source", "body", "outdated"))
+            assertNull(PageCache.readStale(derived))
+            PageCache.remove("source")
+            assertNull(PageCache.writeDerived("source", "replacement", "deleted"))
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test
     fun slowCompressionDoesNotBlockOtherEntriesAndCannotPublishAfterClear() {
         val directory = Files.createTempDirectory("page-cache-concurrency-").toFile()

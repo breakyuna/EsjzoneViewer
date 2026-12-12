@@ -5,6 +5,8 @@ import com.breakyuna.esjzone.network.EsjzoneClient
 import com.breakyuna.esjzone.network.PageCache
 import com.breakyuna.esjzone.network.features.HistoryDataCache
 import com.breakyuna.esjzone.network.features.HomeDataCache
+import com.breakyuna.esjzone.novellibrary.data.HomeData
+import com.breakyuna.esjzone.novellibrary.data.WeeklyPopularNovel
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -35,6 +37,7 @@ class PageSnapshotClearTest {
         assertNotNull(HistoryDataCache.readSnapshot(authorization))
         assertTrue(PageCache.write("page", "HTML"))
         File(root, "home_data_snapshot.json.tmp").writeText("temporary snapshot")
+        File(root, "home_data_snapshot.json.pending.tmp").writeText("staged snapshot")
         val download = File(root, "downloaded_novels/chapter.txt").apply {
             parentFile!!.mkdirs()
             writeText("downloaded chapter")
@@ -45,6 +48,7 @@ class PageSnapshotClearTest {
         assertNull(HistoryDataCache.readSnapshot(authorization))
         assertFalse(File(root, "home_data_snapshot.json").exists())
         assertFalse(File(root, "home_data_snapshot.json.tmp").exists())
+        assertFalse(File(root, "home_data_snapshot.json.pending.tmp").exists())
         assertTrue(File(root, "history_cache").listFiles()!!.isEmpty())
         assertEquals(0, PageCache.stats().entryCount)
         assertEquals("downloaded chapter", download.readText())
@@ -70,5 +74,40 @@ class PageSnapshotClearTest {
             assertNull(HistoryDataCache.readSnapshot(authorization))
             assertTrue(File(root, "history_cache").listFiles()!!.isEmpty())
         } finally { blockedTemporary.deleteRecursively() }
+    }
+
+    @Test
+    fun delayedHomeSnapshotWriteCannotOverwriteNewerOrClearedSnapshot() = withCache { root ->
+        val scope = EsjzoneClient.accountScope(authorization)
+        val previousProvider = HomeDataCache.activeAccountScope
+        HomeDataCache.activeAccountScope = { scope }
+        try {
+            fun home(name: String) = HomeData(
+                emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+                weeklyPopular = listOf(WeeklyPopularNovel(rank = 1, name = name, url = "/detail/1.html"))
+            )
+            val direct = home("direct")
+            HomeDataCache.writeSnapshot(authorization, direct)
+            assertEquals("direct", HomeDataCache.readSnapshot(authorization)?.weeklyPopular?.single()?.name)
+
+            val first = home("first")
+            val newer = home("newer")
+            HomeDataCache.updateMemorySnapshot(authorization, first)
+            HomeDataCache.updateMemorySnapshot(authorization, newer)
+            HomeDataCache.writeSnapshot(authorization, first, requireCurrentMemorySnapshot = true)
+            assertEquals("newer", HomeDataCache.readSnapshot(authorization)?.weeklyPopular?.single()?.name)
+            assertTrue(File(root, "home_data_snapshot.json").readText().contains("direct"))
+
+            HomeDataCache.writeSnapshot(authorization, newer, requireCurrentMemorySnapshot = true)
+            assertTrue(File(root, "home_data_snapshot.json").readText().contains("newer"))
+
+            HomeDataCache.clearSnapshot()
+            HomeDataCache.writeSnapshot(authorization, newer, requireCurrentMemorySnapshot = true)
+            assertNull(HomeDataCache.readSnapshot(authorization))
+            assertFalse(File(root, "home_data_snapshot.json").exists())
+            assertTrue(root.listFiles().orEmpty().none { it.name.startsWith("home_data_snapshot.json.") && it.name.endsWith(".tmp") })
+        } finally {
+            HomeDataCache.activeAccountScope = previousProvider
+        }
     }
 }

@@ -117,6 +117,20 @@ class NovelTitleDaoInstrumentedTest {
     }
 
     @Test
+    fun bulkImportsCountOnlyNewRowsAndKeepPendingRemovals() = runBlocking {
+        val dao = database.bookshelfDao()
+        val row = BookshelfEntry("account", "book", "123", "/detail/123.html", "Title")
+        val removed = row.copy(visible = false, syncState = BookshelfSyncState.PENDING_REMOVE)
+        val old = row.copy(scope = "other", coverUrl = "old", addedAt = 1)
+        val recent = row.copy(scope = "another", coverUrl = "latest", addedAt = 2)
+        dao.upsertAll(listOf(removed, recent, old))
+        assertEquals(recent, dao.withCoversForKeys(listOf(row.bookKey)).last())
+        val inserted = dao.insertAllIfAbsent(listOf(row, row.copy(bookKey = "new")))
+        assertEquals(listOf(false, true), inserted.map { it != -1L })
+        assertEquals(removed, dao.find(row.scope, row.bookKey))
+    }
+
+    @Test
     fun readingTheLatestChapterOnlyClearsTheReadingAccountsUpdate() = runBlocking {
         val dao = database.bookshelfDao()
         val entry = BookshelfEntry(scope = "account-a", bookKey = "/detail/123.html",
@@ -124,7 +138,8 @@ class NovelTitleDaoInstrumentedTest {
             hasUpdate = true)
         dao.upsert(entry)
         dao.upsert(entry.copy(scope = "account-b"))
-        dao.clearUpdateForFingerprint("account-a", entry.latestFingerprint)
+        assertEquals(1, dao.clearUpdateForFingerprint("account-a", entry.latestFingerprint))
+        assertEquals(0, dao.clearUpdateForFingerprint("account-a", entry.latestFingerprint))
         assertFalse(requireNotNull(dao.find("account-a", entry.bookKey)).hasUpdate)
         assertTrue(requireNotNull(dao.find("account-b", entry.bookKey)).hasUpdate)
     }

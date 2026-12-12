@@ -186,6 +186,13 @@ object BookmarkCoverStore {
         null
     }
 
+    internal fun hasBookmarks(novelId: String, chapterUrl: String): Boolean {
+        val id = cleanNovelId(novelId, chapterUrl)
+        return PresentationAccess.database.bookmarkDao().coverCandidates(id).any {
+            cleanNovelId(it.novelId, it.chapterUrl) == id
+        }
+    }
+
     /**
      * Cleans up the book's cover file when no bookmarks for this novel remain.
      */
@@ -193,11 +200,7 @@ object BookmarkCoverStore {
         val cleanId = cleanNovelId(novelId, chapterUrl)
         if (cleanId.isBlank() || cleanId == "unknown") return@withContext
 
-        val hasOtherBookmarks = runCatching {
-            PresentationAccess.database.bookmarkDao().getAll().any { bookmark ->
-                cleanNovelId(bookmark.novelId, bookmark.chapterUrl) == cleanId
-            }
-        }.getOrDefault(true)
+        val hasOtherBookmarks = runCatching { hasBookmarks(novelId, chapterUrl) }.getOrDefault(true)
 
         if (!hasOtherBookmarks) {
             val file = coverFile(cleanId)

@@ -28,6 +28,14 @@ interface BookmarkDao {
     @Query("SELECT * FROM bookmarks WHERE chapter_url = :chapterUrl ORDER BY created_at DESC")
     fun forChapter(chapterUrl: String): List<Bookmark>
 
+    @Query("SELECT * FROM bookmarks WHERE chapter_url IN (:urls)")
+    fun forChapters(urls: List<String>): List<Bookmark>
+
+    // Legacy rows can contain a URL, an empty ID or a value requiring filename sanitization.
+    @Query("SELECT * FROM bookmarks WHERE novel_id = :id OR novel_id = '' " +
+        "OR novel_id GLOB 'http*' OR novel_id GLOB '*[^a-zA-Z0-9_-]*'")
+    fun coverCandidates(id: String): List<Bookmark>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insertRaw(bookmark: Bookmark)
 

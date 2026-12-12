@@ -26,7 +26,10 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.breakyuna.esjzone.database.GeneralDatabase
+import com.breakyuna.esjzone.database.entity.Bookmark
+import com.breakyuna.esjzone.domain.reader.ReaderAnchor
 import com.breakyuna.esjzone.domain.reader.ReaderLink
+import com.breakyuna.esjzone.novellibrary.novel.Chapter
 import com.breakyuna.esjzone.domain.reader.ReaderTextOffsets
 import com.breakyuna.esjzone.domain.reader.ReaderUnderline
 import com.breakyuna.esjzone.domain.reader.ReaderUnderlines
@@ -34,6 +37,7 @@ import com.breakyuna.esjzone.ui.page.ReaderUnderlinesModel
 import com.breakyuna.esjzone.ui.reader.ReaderShell
 import com.breakyuna.esjzone.ui.reader.ReaderUnderlineText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
@@ -51,29 +55,60 @@ class ReaderUnderlineInstrumentedTest {
             GeneralDatabase::class.java).build()
         val model = ReaderUnderlinesModel(database)
         val owner = ViewModelStore().apply { put("underlines", model) }
-        val key = ReaderUnderlines.KEY_PREFIX + "good"
+        val good = "/forum/42/1.html"
+        val bad = "/forum/42/2.html"
+        val key = ReaderUnderlines.KEY_PREFIX + good
+        val marks = model.underlines(listOf(Chapter("正文", good, false), Chapter("异常", bad, false)))
         val mark = ReaderUnderline(0, "a".repeat(64), 0, 5)
         var observed = emptyMap<String, List<ReaderUnderline>>()
         try {
             runBlocking(Dispatchers.IO) {
-                database.cacheDao().putAtomic(ReaderUnderlines.KEY_PREFIX + "bad", "null")
+                database.cacheDao().putAtomic(ReaderUnderlines.KEY_PREFIX + bad, "null")
                 database.cacheDao().putAtomic(key, ReaderUnderlines.encode(listOf(mark)))
             }
             composeRule.setContent {
-                val rows by model.underlines.collectAsStateWithLifecycle()
+                val rows by marks.collectAsStateWithLifecycle(initialValue = emptyMap())
                 observed = rows
             }
-            composeRule.waitUntil(5_000) { observed["good"] == listOf(mark) }
-            composeRule.runOnIdle { assertTrue(observed["bad"].orEmpty().isEmpty()) }
+            composeRule.waitUntil(5_000) { observed[good] == listOf(mark) }
+            composeRule.runOnIdle { assertTrue(observed[bad].orEmpty().isEmpty()) }
             val updated = mark.copy(end = 8)
             runBlocking { withContext(Dispatchers.IO) {
                 database.cacheDao().putAtomic(key, ReaderUnderlines.encode(listOf(updated)))
             } }
-            composeRule.waitUntil(5_000) { observed["good"] == listOf(updated) }
+            composeRule.waitUntil(5_000) { observed[good] == listOf(updated) }
         } finally {
             composeRule.runOnIdle { owner.clear() }
             database.close()
         }
+    }
+
+    @Test fun windowMarksIncludeLegacyFragmentsAndCatalogQueriesSpanMultipleBatches() {
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),
+            GeneralDatabase::class.java).build()
+        val model = ReaderUnderlinesModel(database)
+        try {
+            runBlocking(Dispatchers.IO) {
+                val chapters = (1..905).map { Chapter("章节", "/forum/42/$it.html#part", false) }
+                val first = chapters.first()
+                val last = chapters.last()
+                val legacy = Bookmark(first.url.substringBefore('#'), "", "书", first.name,
+                    anchor = ReaderAnchor.encode(ReaderAnchor(first.url, "b".repeat(64), 0)))
+                val other = Bookmark(last.url, "42", "书", last.name)
+                val unrelated = Bookmark("/forum/43/1.html", "43", "其他", "章节")
+                listOf(legacy, other, unrelated).forEach(database.bookmarkDao()::insert)
+                val encoded = ReaderUnderlines.encode(listOf(ReaderUnderline(0, "a".repeat(64), 0, 5)))
+                listOf(first.url, last.url, unrelated.chapterUrl).forEach {
+                    database.cacheDao().putAtomic(ReaderUnderlines.KEY_PREFIX + it, encoded)
+                }
+                val window = model.bookmarks(listOf(first)).first()
+                assertEquals(listOf(legacy), window)
+                assertEquals(first.url, com.breakyuna.esjzone.ui.page.bookmarkChapterIdentity(window.single()))
+                assertEquals(setOf(first.url), model.underlines(listOf(first)).first().keys)
+                assertEquals(setOf(legacy, other), model.bookmarks(chapters, "42").first().toSet())
+                assertEquals(setOf(first.url, last.url), model.underlines(chapters).first().keys)
+            }
+        } finally { database.close() }
     }
 
     @Test fun longPressSavesWithoutTurningPageOrOpeningToolbarAndRepeatedPressKeepsUnderline() {

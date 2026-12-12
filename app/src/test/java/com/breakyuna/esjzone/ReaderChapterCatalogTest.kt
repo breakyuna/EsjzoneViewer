@@ -2,6 +2,7 @@ package com.breakyuna.esjzone
 
 import com.breakyuna.esjzone.novellibrary.novel.Chapter
 import com.breakyuna.esjzone.ui.page.ReaderChapterCatalog
+import com.breakyuna.esjzone.ui.page.readerBookLocationFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,6 +21,11 @@ class ReaderChapterCatalogTest {
         val catalog = ReaderChapterCatalog(listOf(first, duplicate, fragment,
             Chapter("外部", "https://example.test/chapter", false), second))
         assertEquals(listOf(first, fragment, second), catalog.chapters)
+        val location = requireNotNull(readerBookLocationFor(duplicate, 0.5f, catalog.chapters, catalog.indices))
+        assertEquals(first, location.chapter)
+        assertEquals(0, location.chapterIndex)
+        assertEquals(3, location.totalChapters)
+        assertEquals(1, readerBookLocationFor(fragment, 0f, catalog.chapters, catalog.indices)?.chapterIndex)
         assertEquals(fragment, catalog.adjacent(duplicate, 1))
         assertEquals(first, catalog.adjacent(fragment, -1))
         assertEquals(second, catalog.adjacent(fragment, 1))
@@ -46,6 +52,7 @@ class ReaderChapterCatalogTest {
 
         assertEquals(saved, partial.chapters)
         assertFalse(partial.isComplete)
+        assertEquals(1, readerBookLocationFor(chapter(15), 0f, partial.chapters, partial.indices)?.chapterIndex)
         assertFalse(partial.isCompleteFor(chapter(10)))
         assertNull(partial.adjacent(chapter(10), 1))
         assertNull(partial.adjacent(chapter(18), -1))

@@ -54,6 +54,9 @@ interface BookshelfDao {
     )
     suspend fun findAnyWithCover(bookKey: String): BookshelfEntry?
 
+    @Query("SELECT * FROM bookshelf WHERE book_key IN (:keys) AND cover_url != '' ORDER BY added_at ASC")
+    suspend fun withCoversForKeys(keys: List<String>): List<BookshelfEntry>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: BookshelfEntry)
 
@@ -71,7 +74,7 @@ interface BookshelfDao {
     suspend fun insertIfAbsent(entry: BookshelfEntry): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertAllIfAbsent(entries: List<BookshelfEntry>)
+    suspend fun insertAllIfAbsent(entries: List<BookshelfEntry>): List<Long>
 
     @Query(
         "UPDATE bookshelf SET sync_state = :state, visible = :visible, " +
@@ -162,7 +165,7 @@ interface BookshelfDao {
         hasUpdate: Boolean
     ): Int
 
-    @Query("UPDATE bookshelf SET has_update = 0 WHERE scope = :scope AND latest_fingerprint = :fingerprint")
+    @Query("UPDATE bookshelf SET has_update = 0 WHERE scope = :scope AND latest_fingerprint = :fingerprint AND has_update = 1")
     suspend fun clearUpdateForFingerprint(scope: String, fingerprint: String): Int
 
     @Query("DELETE FROM bookshelf WHERE scope = :scope AND book_key = :bookKey AND operation_version = :version")

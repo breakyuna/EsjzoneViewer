@@ -121,14 +121,12 @@ internal fun paginateReaderChapter(
         val layoutStyle = readerRubyParagraphStyle(blocks[blockIndex], paragraphStyle, inline,
             textMeasurer, density, textTransform)
         checkCancelled()
+        val constraints = Constraints(maxWidth = widthPx)
+        val paragraphRanges = placeholders(text, inline)
         val layout = textMeasurer.measure(
-            text = text,
-            style = layoutStyle,
-            placeholders = placeholders(text, inline),
-            constraints = Constraints(maxWidth = widthPx)
+            text = text, style = layoutStyle, placeholders = paragraphRanges, constraints = constraints
         )
-        val signature = ReaderUnderlines.signature(blocks[blockIndex], text.text)
-        val sourceSignature = ReaderUnderlines.sourceSignature(blocks[blockIndex])
+        val (signature, sourceSignature) = ReaderUnderlines.signatures(blocks[blockIndex], text.text)
         val usesBlockIndent = layoutStyle.textIndent?.let { it != TextIndent.None } == true &&
             text.paragraphStyles.isEmpty()
         var nextHardBreak = if (usesBlockIndent) text.text.indexOf('\n') else -1
@@ -167,10 +165,10 @@ internal fun paginateReaderChapter(
             while (true) {
                 checkCancelled()
                 val end = layout.getLineEnd(endLine - 1)
-                segmentText = text.subSequence(start, end)
-                val ranges = placeholders(segmentText, inline)
-                val constraints = Constraints(maxWidth = widthPx)
-                val fragment = textMeasurer.measure(
+                val whole = start == 0 && end == text.length && endLine == layout.lineCount
+                segmentText = if (whole) text else text.subSequence(start, end)
+                val ranges = if (whole) paragraphRanges else placeholders(segmentText, inline)
+                val fragment = if (whole) layout else textMeasurer.measure(
                     segmentText, fragmentStyle, placeholders = ranges, constraints = constraints
                 )
                 val lastLine = fragment.lineCount - 1

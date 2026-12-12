@@ -232,7 +232,7 @@ class HomeTabModel internal constructor(
                     withContext(Dispatchers.IO) {
                         ensureActive()
                         HomeDataCache.updateMemorySnapshot(authorization, data, cacheEpoch)
-                        HomeDataCache.writeSnapshot(authorization, data, cacheEpoch)
+                        HomeDataCache.writeSnapshot(authorization, data, cacheEpoch, requireCurrentMemorySnapshot = true)
                     }
                 } catch (e: CancellationException) {
                     if (generation == homeLoadGeneration) loadStarted = false
@@ -268,7 +268,7 @@ class HomeTabModel internal constructor(
                 mutableState.value = current.copy(isSyncing = false, homeData = updated)
                 withContext(Dispatchers.IO) {
                     HomeDataCache.updateMemorySnapshot(authorization, updated, cacheEpoch)
-                    HomeDataCache.writeSnapshot(authorization, updated, cacheEpoch)
+                    HomeDataCache.writeSnapshot(authorization, updated, cacheEpoch, requireCurrentMemorySnapshot = true)
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -281,25 +281,39 @@ class HomeTabModel internal constructor(
 
     private val enrichedPopular = mutableSetOf<String>()
     suspend fun loadVisiblePopular(items: List<com.breakyuna.esjzone.novellibrary.data.WeeklyPopularNovel>) {
-        for (item in items) {
-            if (item.url in enrichedPopular) continue
-            val cacheEpoch = PageCache.currentEpoch
-            val enriched = try {
-                com.breakyuna.esjzone.network.cancellablePageRequest(background = true) {
-                    PresentationAccess.client.enrichWeeklyPopular(authorization,
-                        com.breakyuna.esjzone.network.features.WeeklyPopularSeed(rank = item.rank, name = item.name, url = item.url, weeklyViews = item.weeklyViews))
+        val generation = homeLoadGeneration
+        val cacheEpoch = PageCache.currentEpoch
+        var pending: HomeData? = null
+        try {
+            for (item in items) {
+                if (item.url in enrichedPopular) continue
+                val enriched = try {
+                    com.breakyuna.esjzone.network.cancellablePageRequest(background = true) {
+                        PresentationAccess.client.enrichWeeklyPopular(authorization,
+                            com.breakyuna.esjzone.network.features.WeeklyPopularSeed(rank = item.rank, name = item.name, url = item.url, weeklyViews = item.weeklyViews))
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { continue }
+                kotlin.coroutines.coroutineContext.ensureActive()
+                if (generation != homeLoadGeneration || cacheEpoch != PageCache.currentEpoch) return
+                enrichedPopular += item.url
+                val current = mutableState.value as? State.Result ?: continue
+                val updated = current.homeData.copy(weeklyPopular = current.homeData.weeklyPopular.map {
+                    if (it.url == item.url) com.breakyuna.esjzone.network.features.mergeWeeklyPopularEnrichment(it, enriched) else it
+                })
+                mutableState.value = current.copy(homeData = updated)
+                HomeDataCache.updateMemorySnapshot(authorization, updated, cacheEpoch)
+                pending = updated
+            }
+        } finally {
+            // A swipe can cancel the second request after the first card is already visible.
+            pending?.let { snapshot ->
+                if (generation == homeLoadGeneration && cacheEpoch == PageCache.currentEpoch) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        HomeDataCache.writeSnapshot(authorization, snapshot, cacheEpoch, requireCurrentMemorySnapshot = true)
+                    }
                 }
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { continue }
-            kotlin.coroutines.coroutineContext.ensureActive()
-            enrichedPopular += item.url
-            val current = mutableState.value as? State.Result ?: continue
-            val updated = current.homeData.copy(weeklyPopular = current.homeData.weeklyPopular.map {
-                if (it.url == item.url) com.breakyuna.esjzone.network.features.mergeWeeklyPopularEnrichment(it, enriched) else it
-            })
-            mutableState.value = current.copy(homeData = updated)
-            HomeDataCache.updateMemorySnapshot(authorization, updated, cacheEpoch)
-            withContext(Dispatchers.IO) { HomeDataCache.writeSnapshot(authorization, updated, cacheEpoch) }
+            }
         }
     }
 

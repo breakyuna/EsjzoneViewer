@@ -28,6 +28,20 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ReaderPaginationInstrumentedTest {
+    @Test fun completeParagraphsKeepOffsetsAndSignaturesOnOnePage() {
+        val density = Density(1f)
+        val measurer = TextMeasurer(createFontFamilyResolver(ApplicationProvider.getApplicationContext()),
+            density, LayoutDirection.Ltr, cacheSize = 0)
+        val style = TextStyle(fontSize = 16.sp, lineHeight = 24.sp)
+        val blocks = listOf(ReaderBlock.Text("原文"), ReaderBlock.Text("第二段"))
+        val page = paginateReaderChapter("标题", blocks, ReaderSettings(), style, style,
+            measurer, density, 480, 640, { it.replace("原文", "转换结果") }).single()
+        val lines = page.segments.filterIsInstance<ReaderPageSegment.TextLine>()
+        assertEquals(listOf("转换结果", "第二段"), lines.map { it.text.text })
+        assertEquals(blocks.map(ReaderUnderlines::sourceSignature), lines.map { it.sourceSignature })
+        assertTrue(lines.all { it.startOffset == 0 && it.maxLines == Int.MAX_VALUE })
+    }
+
     @Test
     fun cancelledPaginationStopsInsideASingleLongParagraph() {
         val density = Density(1f)

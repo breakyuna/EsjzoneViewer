@@ -746,6 +746,24 @@ class StructuredDownloadStoreTest {
         assertEquals(row, NovelDownloadStore.refreshProgress(row))
     }
 
+    @Test fun boundedWorkersPublishEveryChapterAcrossCheckpoints() = withStorage {
+        val cache = Files.createTempDirectory("worker-cache-").toFile()
+        PageCache.initializeDirectory(cache)
+        try {
+            val order = (1..17).map(::chapter)
+            order.forEachIndexed { index, item ->
+                val key = EsjzoneClient.novelDetailCacheKey(auth, item.url)
+                assertTrue(PageCache.write(key, "fixture"))
+                requireNotNull(StructuredChapterCache.write(key, "fixture", detail(index + 1)))
+            }
+            val result = runBlocking { NovelDownloadStore.download(auth, novel(order), concurrency = 3) }
+            assertTrue(result.complete)
+            assertEquals(order.map { it.url }, result.chapters.map { it.url })
+            assertTrue(result.chapters.all { it.downloaded })
+            order.forEach { assertNotNull(NovelDownloadStore.readChapter(it.url)) }
+        } finally { cache.deleteRecursively() }
+    }
+
     @Test
     fun reindexDuringDownloadPreservesTheActiveChapterWriteGuard() = withStorage { root ->
         val cache = Files.createTempDirectory("reindex-cache-").toFile()

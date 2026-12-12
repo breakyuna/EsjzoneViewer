@@ -18,6 +18,9 @@ interface CacheDao {
     @Query("SELECT * FROM cache WHERE cache_key GLOB 'reader_underlines_v2:*'")
     fun getReaderUnderlines(): List<Cache>
 
+    @Query("SELECT * FROM cache WHERE cache_key IN (:keys)")
+    fun forKeys(keys: List<String>): List<Cache>
+
     @Query("DELETE FROM cache WHERE cache_key GLOB 'reader_underlines:*'")
     fun deleteObsoleteReaderUnderlines()
 

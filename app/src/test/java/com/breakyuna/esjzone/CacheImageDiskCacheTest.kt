@@ -21,6 +21,30 @@ class CacheImageDiskCacheTest {
         editor.commit()
     }
 
+    @Test fun compactedSizesAvoidSnapshotOpensAndOldIndexesAreUpgraded() {
+        val directory = Files.createTempDirectory("image-index-sizes-").toFile()
+        var cache = CacheImageDiskCache(delegate(directory))
+        try {
+            write(cache, "one", "content")
+            cache.shutdown()
+            val index = File(directory, "cache-keys-v1")
+            index.writeText(index.readText().trim().substringBeforeLast(' ') + "\n")
+            cache = CacheImageDiskCache(delegate(directory))
+            assertEquals(1, cache.entryCount)
+            cache.shutdown()
+            var opens = 0
+            val disk = delegate(directory)
+            cache = CacheImageDiskCache(object : DiskCache by disk {
+                override fun openSnapshot(key: String): DiskCache.Snapshot? {
+                    opens++
+                    return disk.openSnapshot(key)
+                }
+            })
+            assertEquals(disk.size, cache.storageEntries().single().sizeBytes)
+            assertEquals(0, opens)
+        } finally { cache.shutdown(); directory.deleteRecursively() }
+    }
+
     @Test
     fun imageCommitsAppendBoundedRecordsAndPeriodicallyCompact() {
         val directory = Files.createTempDirectory("image-index-append-").toFile()

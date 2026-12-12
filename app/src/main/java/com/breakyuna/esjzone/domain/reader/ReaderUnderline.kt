@@ -41,7 +41,14 @@ object ReaderUnderlines {
     private val signaturePattern = Regex("[0-9a-f]{64}")
     private val blankLine = Regex("\\r?\\n[\\t\\x0B\\f\\p{Zs}]*\\r?\\n")
     fun signature(block: ReaderBlock, renderedText: String): String = MessageDigest.getInstance("SHA-256")
-        .digest("$block\u0000$renderedText".toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        .digest("$block\u0000$renderedText".toByteArray(Charsets.UTF_8)).toHexString()
+
+    internal fun signatures(block: ReaderBlock, displayed: String): Pair<String, String> {
+        val source = block.sourceText()
+        val original = signature(block, source)
+        return (if (displayed == source) original else signature(block, displayed)) to original
+    }
+
     /** Equals the legacy signature of an untransformed block, whose offsets were already original. */
     fun sourceSignature(block: ReaderBlock): String = signature(block, block.sourceText())
 

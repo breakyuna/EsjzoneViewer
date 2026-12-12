@@ -86,6 +86,21 @@ class DownloadDirectoryNamingTest {
         }
     }
 
+    @Test fun chapterUpdatesKeepTheDirectoryIndexUntilTheMappingChanges() {
+        val parent = Files.createTempDirectory("stable-download-hints-").toFile()
+        val hints = File(parent, "directory-index.json")
+        try {
+            NovelDownloadStore.initializeDirectory(File(parent, "books"), hints)
+            save("作品", 81001)
+            assertTrue(hints.setLastModified(1_000_000L))
+            val unchanged = hints.lastModified()
+            save("作品", 81001, "新正文")
+            assertEquals(unchanged, hints.lastModified())
+            save("另一部", 81002)
+            assertTrue(hints.readText().contains("81002"))
+        } finally { parent.deleteRecursively() }
+    }
+
     @Test fun coldChapterReadUsesItsHintWithoutOpeningUnrelatedManifests() {
         val parent = Files.createTempDirectory("download-hints-").toFile()
         val root = File(parent, "books").apply { mkdirs() }

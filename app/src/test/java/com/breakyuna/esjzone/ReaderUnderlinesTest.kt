@@ -14,6 +14,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderUnderlinesTest {
+    @Test fun identicalDisplaySharesTheLegacySignatureAndChangedTextKeepsBoth() {
+        val block = ReaderBlock.Text("原文")
+        fun legacy(value: String) = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("$block\u0000$value".toByteArray()).joinToString("") { "%02x".format(it) }
+        val same = ReaderUnderlines.signatures(block, "原文")
+        assertSame(same.first, same.second)
+        assertEquals(legacy("原文"), same.first)
+        assertEquals(legacy("新文本") to same.first, ReaderUnderlines.signatures(block, "新文本"))
+    }
+
     private val signature = ReaderUnderlines.signature(ReaderBlock.Text("这是保存的原始段落"), "这是保存的原始段落")
     private fun mark(start: Int, end: Int, block: Int = 0) = ReaderUnderline(block, signature, start, end)
     /** Quotes slice the displayed block text of each saved range. */

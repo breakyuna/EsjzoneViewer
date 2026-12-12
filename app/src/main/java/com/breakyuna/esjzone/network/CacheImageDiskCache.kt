@@ -18,6 +18,7 @@ internal class CacheImageDiskCache(private val delegate: DiskCache) : DiskCache 
     private val entries = mutableMapOf<String, Entry>()
     private val active = mutableMapOf<String, Int>()
     private val index = File(directory.toString(), "cache-keys-v1")
+    private val validKey = Regex("[a-f0-9]{64}")
     private var loaded = false
     private var indexDirty = false
     private var indexRecords = 0
@@ -25,32 +26,51 @@ internal class CacheImageDiskCache(private val delegate: DiskCache) : DiskCache 
 
     private fun load() {
         if (loaded) return
+        entries.clear()
+        var compact = !index.isFile
         // The former Coil cache has no reversible key inventory. Invalidate it once when
         // adopting opaque delegate keys so every surviving image can be reclaimed safely.
-        if (!index.isFile) {
+        if (compact) {
             delegate.clear()
         } else {
-            val accessedByKey = mutableMapOf<String, Long>()
+            val records = mutableMapOf<String, Entry>()
             index.forEachLine { line ->
                 val parts = line.split(' ')
-                val key = parts.firstOrNull()?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+                val key = parts.first()
                 val accessed = parts.getOrNull(1)?.toLongOrNull()
-                if (key != null && accessed != null) {
-                    accessedByKey[key] = accessed
+                val size = when (parts.size) {
+                    2 -> -1L
+                    3 -> parts[2].toLongOrNull()
+                    else -> null
+                }
+                if (validKey.matches(key) && accessed != null && size != null) {
+                    // Old records and pre-commit appends need verification against Coil.
+                    if (records.put(key, Entry(size, accessed)) != null) compact = true
+                } else compact = true
+            }
+            fun restore(key: String, entry: Entry) {
+                compact = true
+                delegate.openSnapshot(key)?.use { snapshot ->
+                    entries[key] = entry.copy(bytes = bytes(snapshot))
                 }
             }
-            accessedByKey.forEach { (key, accessed) ->
-                delegate.openSnapshot(key)?.use { snapshot ->
-                    entries[key] = Entry(bytes(snapshot), accessed)
-                }
+            val total = delegate.size
+            records.forEach { (key, entry) ->
+                if (entry.bytes in 1L..total) entries[key] = entry else restore(key, entry)
+            }
+            // An interrupted eviction can leave a compacted record without its image.
+            if (entries.values.sumOf { it.bytes } != total) {
+                entries.clear()
+                records.forEach { (key, entry) -> restore(key, entry) }
             }
         }
         if (entries.values.sumOf { it.bytes } != delegate.size) {
             delegate.clear()
             entries.clear()
+            compact = true
         }
+        if (compact) saveIndex() else indexRecords = entries.size
         loaded = true
-        saveIndex()
     }
 
     private fun saveIndex() {
@@ -58,7 +78,7 @@ internal class CacheImageDiskCache(private val delegate: DiskCache) : DiskCache 
         val temporary = File(index.parentFile, "${index.name}.tmp")
         try {
             temporary.bufferedWriter().use { writer ->
-                entries.forEach { (key, entry) -> writer.appendLine("$key ${entry.accessedAt}") }
+                entries.forEach { (key, entry) -> writer.appendLine("$key ${entry.accessedAt} ${entry.bytes}") }
             }
             try {
                 Files.move(temporary.toPath(), index.toPath(), StandardCopyOption.ATOMIC_MOVE,

@@ -43,6 +43,7 @@ object HomeDataCache {
     @Volatile
     private var storageDir: File? = null
     @Volatile private var lastAccess = 0L
+    internal var activeAccountScope: () -> String? = EsjzoneClient::activeAccountScopeOrNull
 
     fun initialize(context: Context) {
         initializeDirectory(context.applicationContext.filesDir)
@@ -84,31 +85,51 @@ object HomeDataCache {
                 CacheDiagnostics.record(CacheEventType.FAILURE, CacheLayer.HOME, CacheEventReason.SUPERSEDED, "home|$normalizedDomain")
                 return
             }
-            if (normalizedDomain != EsjzoneClient.activeAccountScopeOrNull()) return
+            if (normalizedDomain != activeAccountScope()) return
             memorySnapshot = normalizedDomain to data
             CacheDiagnostics.record(CacheEventType.UPDATE, CacheLayer.HOME, CacheEventReason.MEMORY, "home|$normalizedDomain")
         }
     }
 
-    fun writeSnapshot(authorization: Authorization, data: HomeData, expectedEpoch: Long = PageCache.currentEpoch) {
+    fun writeSnapshot(
+        authorization: Authorization,
+        data: HomeData,
+        expectedEpoch: Long = PageCache.currentEpoch,
+        requireCurrentMemorySnapshot: Boolean = false
+    ) {
         val normalizedDomain = EsjzoneClient.accountScope(authorization)
-        if (normalizedDomain != EsjzoneClient.activeAccountScopeOrNull()) return
+        if (normalizedDomain != activeAccountScope()) return
         val dir = storageDir ?: runCatching {
             EsjzoneApplication.instance.filesDir
         }.getOrNull() ?: return
-
         synchronized(ioLock) {
             if (expectedEpoch != PageCache.currentEpoch) {
                 CacheDiagnostics.record(CacheEventType.FAILURE, CacheLayer.HOME, CacheEventReason.SUPERSEDED, "home|$normalizedDomain")
                 return
             }
-            if (normalizedDomain != EsjzoneClient.activeAccountScopeOrNull()) return
-            try {
-                val snapshot = data.toSnapshot(normalizedDomain)
-                val json = gson.toJson(snapshot)
+            if (normalizedDomain != activeAccountScope()) return
+            // A delayed batch must never overwrite a newer refresh or a cleared snapshot.
+            if (requireCurrentMemorySnapshot && memorySnapshot?.second !== data) return
+        }
+        val tempFile = try {
+            File.createTempFile("$FILE_NAME.", ".tmp", dir)
+        } catch (e: Exception) {
+            CacheDiagnostics.record(CacheEventType.FAILURE, CacheLayer.HOME, CacheEventReason.WRITE_FAILED, "home|$normalizedDomain")
+            AppLogger.w("HomeDataCache", "Failed to write home data snapshot", e)
+            return
+        }
+        try {
+            val json = gson.toJson(data.toSnapshot(normalizedDomain))
+            tempFile.writeText(json, StandardCharsets.UTF_8)
+            synchronized(ioLock) {
+                if (expectedEpoch != PageCache.currentEpoch) {
+                    CacheDiagnostics.record(CacheEventType.FAILURE, CacheLayer.HOME, CacheEventReason.SUPERSEDED, "home|$normalizedDomain")
+                    return
+                }
+                if (normalizedDomain != activeAccountScope()) return
+                if (storageDir != null && storageDir != dir) return
+                if (requireCurrentMemorySnapshot && memorySnapshot?.second !== data) return
                 val targetFile = File(dir, FILE_NAME)
-                val tempFile = File(dir, "$FILE_NAME.tmp")
-                tempFile.writeText(json, StandardCharsets.UTF_8)
                 try {
                     Files.move(
                         tempFile.toPath(),
@@ -126,10 +147,12 @@ object HomeDataCache {
                 memorySnapshot = normalizedDomain to data
                 CacheDiagnostics.record(CacheEventType.UPDATE, CacheLayer.HOME, CacheEventReason.STORED,
                     "home|$normalizedDomain", bytes = targetFile.length())
-            } catch (e: Exception) {
-                CacheDiagnostics.record(CacheEventType.FAILURE, CacheLayer.HOME, CacheEventReason.WRITE_FAILED, "home|$normalizedDomain")
-                AppLogger.w("HomeDataCache", "Failed to write home data snapshot", e)
             }
+        } catch (e: Exception) {
+            CacheDiagnostics.record(CacheEventType.FAILURE, CacheLayer.HOME, CacheEventReason.WRITE_FAILED, "home|$normalizedDomain")
+            AppLogger.w("HomeDataCache", "Failed to write home data snapshot", e)
+        } finally {
+            tempFile.delete()
         }
     }
 
@@ -164,7 +187,16 @@ object HomeDataCache {
             }
             memorySnapshot = null
             val dir = storageDir ?: EsjzoneApplication.instance.filesDir
-            listOf(FILE_NAME, "$FILE_NAME.tmp").forEach { name ->
+            val targets = buildSet {
+                add(FILE_NAME)
+                add("$FILE_NAME.tmp")
+                dir.listFiles().orEmpty().forEach { candidate ->
+                    if (candidate.name.startsWith("$FILE_NAME.") && candidate.name.endsWith(".tmp")) {
+                        add(candidate.name)
+                    }
+                }
+            }
+            targets.forEach { name ->
                 val file = File(dir, name)
                 val length = file.length()
                 if (file.delete()) {

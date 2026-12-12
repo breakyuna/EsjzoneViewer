@@ -168,6 +168,8 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
@@ -281,10 +283,7 @@ class ChapterPage(
         }
 
         val underlineModel = rememberAppViewModel { ReaderUnderlinesModel() }
-        val underlines by underlineModel.underlines.collectAsStateWithLifecycle()
         val underlineSelection = remember { ReaderUnderlineSelection() }
-        val bookmarkRows by underlineModel.bookmarks.collectAsStateWithLifecycle()
-        val readerBookmarks = bookmarkRows.orEmpty()
         val underlineFailureCount by underlineModel.state.collectAsStateWithLifecycle()
         val underlineContext = LocalContext.current
         val underlineFailureMessage = stringResource(R.string.reader_underline_failed)
@@ -551,15 +550,19 @@ class ChapterPage(
         var resumePending by remember(chapter.url, resumeChapterProgress, restoreFromLocalHistory) {
             mutableStateOf(fixedResume || resumeChapterProgress != null || restoreFromLocalHistory)
         }
-        LaunchedEffect(restoreFromLocalHistory, novelId, chapter.url, resumeChapterProgress) {
-            if (fixedResume || (!restoreFromLocalHistory && resumeChapterProgress == null)) return@LaunchedEffect
+        LaunchedEffect(chapterPageModel, restoreFromLocalHistory, novelId, chapter.url, resumeChapterProgress) {
+            if (fixedResume || (!restoreFromLocalHistory && resumeChapterProgress == null)) {
+                chapterPageModel.getDetail(requestedChapter.value)
+                return@LaunchedEffect
+            }
             val started = System.nanoTime()
-            // The restored route may be newer than the entry's saved requestedChapter
-            // after continuous reading. Resolve history before starting either load.
+            // Only a latest-history restore can redirect the request to another chapter.
+            // An explicit route can load while Room looks up its matching anchor.
             requestedChapter.value = chapter
+            if (!restoreFromLocalHistory) chapterPageModel.getDetail(chapter)
             try {
                 lookupChapterResume(novelId, novelUrl, chapter, restoreFromLocalHistory)?.let { saved ->
-                    requestedChapter.value = saved.chapter
+                    if (restoreFromLocalHistory) requestedChapter.value = saved.chapter
                     resolvedResumeProgress = saved.progress
                     resolvedResumeAnchor = saved.anchor
                 }
@@ -571,6 +574,7 @@ class ChapterPage(
                 restoreLookupPending = false
                 AppLogger.i("ReaderTiming", "historyMs=${(System.nanoTime() - started) / 1_000_000}")
             }
+            if (restoreFromLocalHistory) chapterPageModel.getDetail(requestedChapter.value)
         }
         var isBookProgressDragging by remember { mutableStateOf(false) }
         var draggingBookProgress by remember { mutableStateOf<Float?>(null) }
@@ -615,6 +619,16 @@ class ChapterPage(
         val result = state as? ChapterPageModel.State.Result
         val showNextLoading = rememberReaderBoundaryLoading(result?.isLoadingNext == true, result?.next?.url)
         val showPreviousLoading = rememberReaderBoundaryLoading(result?.isLoadingPrevious == true, result?.previous?.url)
+        val windowChapters = remember(result?.chapters) { result?.chapters.orEmpty().map { it.chapter } }
+        val underlines by remember(windowChapters) {
+            underlineModel.underlines(windowChapters)
+        }.collectAsStateWithLifecycle(initialValue = emptyMap())
+        val windowBookmarks by remember(windowChapters) {
+            if (windowChapters.isEmpty()) flowOf(null)
+            else underlineModel.bookmarks(windowChapters).map { windowChapters to it }
+        }.collectAsStateWithLifecycle(initialValue = null)
+        val bookmarksLoaded = windowChapters.isNotEmpty() && windowBookmarks?.first == windowChapters
+        val readerBookmarks = windowBookmarks?.second.orEmpty()
         // Bookmark rows are observed, so adding or removing one redraws its marker at once.
         val bookmarkedParagraphs by produceState<Map<String, Set<Int>>>(emptyMap(), readerBookmarks, result?.chapters) {
             val chapters = result?.chapters.orEmpty()
@@ -1115,7 +1129,7 @@ class ChapterPage(
             }
         }
         val canBookmark = !hasPendingMark && pendingScrollAnchor == null &&
-            bookmarkRows != null && bookmarkTarget?.item?.entry?.chapter?.url?.isNotBlank() == true &&
+            bookmarksLoaded && bookmarkTarget?.item?.entry?.chapter?.url?.isNotBlank() == true &&
             !resumePending && pendingSeekLocation == null && !isProgrammaticScroll
         val isBookmarked = bookmarkTarget?.let { it.blockIndex in bookmarkedParagraphs[it.item.chapterKey].orEmpty() } == true
         // Observe the resulting progress, rather than every pixel of item geometry.
@@ -1146,9 +1160,9 @@ class ChapterPage(
             }
         }
         var retainedChapterOrder by remember { mutableStateOf<List<Chapter>>(emptyList()) }
-        val currentLoadedOrder = chapterPageModel.chapterOrderState.value
+        val catalog = chapterPageModel.catalogState.value
+        val currentLoadedOrder = catalog.chapters
             .ifEmpty { result?.chapterOrder.orEmpty() }
-            .ifEmpty { chapterOrder }
             .ifEmpty {
                 if (novelId.isBlank()) {
                     result?.chapters?.map { it.chapter }.orEmpty()
@@ -1164,7 +1178,9 @@ class ChapterPage(
             (novelId.isNotBlank() && novelId == target.novelId()) ||
                 (target.source == com.breakyuna.esjzone.novellibrary.novel.ChapterSource.WENKU8 &&
                     bookChapterOrder.any { sameReaderChapter(it, target) })
-        val bookChapterIndices = remember(bookChapterOrder) {
+        val bookChapterIndices = if (bookChapterOrder === catalog.chapters) {
+            catalog.indices
+        } else remember(bookChapterOrder) {
             bookChapterOrder.mapIndexed { index, item -> chapterIdentity(item) to index }.toMap()
         }
         val measuredContentPosition by remember(measuredAnchorState, activeChapter,
@@ -1430,7 +1446,7 @@ class ChapterPage(
                         val database = PresentationAccess.database
                         val added = database.withTransaction {
                             val dao = database.bookmarkDao()
-                            val matches = dao.getAll().filter { row ->
+                            val matches = dao.forChapters(readerBookmarkUrls(listOf(target))).filter { row ->
                                 bookmarkChapterIdentity(row) == targetKey &&
                                     com.breakyuna.esjzone.ui.reader.ReaderBookmarkMarker.paragraph(document,
                                         targetKey, ReaderAnchor.decode(row.anchor)) == paragraph
@@ -1461,10 +1477,8 @@ class ChapterPage(
                         bookmarkCoverMutex.withLock {
                             try {
                                 // Re-read committed state: several rapid toggles may already be saved.
-                                val hasBookmarks = PresentationAccess.database.bookmarkDao().getAll().any {
-                                    com.breakyuna.esjzone.database.BookmarkCoverStore.cleanNovelId(it.novelId, it.chapterUrl) ==
-                                        com.breakyuna.esjzone.database.BookmarkCoverStore.cleanNovelId(finalNovelId, targetKey)
-                                }
+                                val hasBookmarks = com.breakyuna.esjzone.database.BookmarkCoverStore
+                                    .hasBookmarks(finalNovelId, targetKey)
                                 if (hasBookmarks) {
                                     com.breakyuna.esjzone.database.BookmarkCoverStore.saveCoverFromCacheOrDownload(
                                         novelId = finalNovelId, coverUrl = coverSource,
@@ -2061,9 +2075,8 @@ class ChapterPage(
         }
 
         val readerLoadingDescription = stringResource(R.string.reader_loading)
-        val readerChapters = chapterPageModel.chapterOrderState.value
+        val readerChapters = catalog.chapters
             .ifEmpty { result?.chapterOrder.orEmpty() }
-            .ifEmpty { chapterOrder }
             .ifEmpty { result?.chapters?.map { it.chapter }.orEmpty() }
         com.breakyuna.esjzone.ui.reader.ReaderEntryPresentation(
             contentVisible = !entryCoverVisible,
@@ -2093,8 +2106,7 @@ class ChapterPage(
                     chapters = readerChapters,
                     currentChapter = currentReadingChapter,
                     novelId = novelId.ifBlank { currentReadingChapter.novelId() },
-                    bookmarks = readerBookmarks,
-                    underlines = underlines,
+                    marks = underlineModel,
                     onUnderlineSelected = { target, mark ->
                         sidePanels.close()
                         openUnderline(target, mark)
@@ -2954,8 +2966,7 @@ class ChapterPage(
                 chapters = readerChapters,
                 currentChapter = currentReadingChapter,
                 novelId = novelId.ifBlank { currentReadingChapter.novelId() },
-                bookmarks = readerBookmarks,
-                underlines = underlines,
+                marks = underlineModel,
                 onUnderlineSelected = { target, mark ->
                     showReaderContents = false
                     openUnderline(target, mark)
@@ -2994,10 +3005,6 @@ class ChapterPage(
 
         }
 
-        }
-
-        LaunchedEffect(chapterPageModel, restoreLookupPending) {
-            if (!restoreLookupPending) chapterPageModel.getDetail(requestedChapter.value)
         }
 
         LaunchedEffect(

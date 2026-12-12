@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -113,9 +114,23 @@ class ChapterPageModel(
     private val prefetchJobs = mutableMapOf<String, Job>()
     private val passwordJobs = mutableMapOf<String, Job>()
     private val passwordStates = mutableMapOf<String, ReaderChapterPasswordState>()
-    private var catalog = ReaderChapterCatalog(chapterOrder, complete = chapterOrderComplete)
+    private var catalog: ReaderChapterCatalog = ReaderChapterCatalog(emptyList())
+        set(value) {
+            field = value
+            catalogState.value = value
+        }
     private val orderedChapters: List<Chapter> get() = catalog.chapters
-    val chapterOrderState = mutableStateOf(orderedChapters)
+    internal val catalogState = mutableStateOf(catalog)
+    // Normalize long TOCs off the UI thread, in parallel with history lookup and the first chapter read.
+    private val prepareCatalog = if (chapterOrder.isEmpty()) null else viewModelScope.async(
+        Dispatchers.Default
+    ) {
+        val started = System.nanoTime()
+        val prepared = ReaderChapterCatalog(chapterOrder, complete = chapterOrderComplete)
+        currentCoroutineContext().ensureActive()
+        synchronized(lock) { catalog = prepared }
+        AppLogger.i("ReaderTiming", "catalogMs=${(System.nanoTime() - started) / 1_000_000} chapters=${prepared.chapters.size}")
+    }
     private var sessionId = 0L
     private var initialJob: Job? = null
     private var appendJob: Job? = null
@@ -288,7 +303,6 @@ class ChapterPageModel(
                         if (isCurrentSessionLocked(currentSession) &&
                             (localCatalog.isCompleteFor(chapter) || orderedChapters.isEmpty())) {
                             catalog = localCatalog
-                            chapterOrderState.value = orderedChapters
                         }
                     }
                 }
@@ -579,6 +593,7 @@ class ChapterPageModel(
         val detail = try {
             loadDetail(chapter, showSecurityCheck)
         } catch (_: ChapterPasswordRequiredException) {
+            prepareCatalog?.await()
             return ReaderChapter.passwordRequired(chapter)
         } ?: return null
         val loaded = System.nanoTime()
@@ -588,41 +603,32 @@ class ChapterPageModel(
             servedFromDownload = detail.servedFromDownload,
             servedFromNetwork = detail.servedFromNetwork
         )
-        AppLogger.i("ReaderTiming", "detailMs=${(loaded - started) / 1_000_000} documentMs=${(System.nanoTime() - loaded) / 1_000_000}")
+        val converted = System.nanoTime()
+        // Persistence and window publication both need the same normalized order.
+        prepareCatalog?.await()
+        AppLogger.i("ReaderTiming", "detailMs=${(loaded - started) / 1_000_000} documentMs=${(converted - loaded) / 1_000_000} " +
+            "catalogWaitMs=${(System.nanoTime() - converted) / 1_000_000}")
+        queueChapterPersistence(chapter, detail)
         return entry
     }
 
     private suspend fun loadDetail(chapter: Chapter, showSecurityCheck: Boolean = false): DetailedChapter? {
         val key = chapterKey(chapter)
-        val prefetched = synchronized(lock) { prefetchedDetails.remove(key) }
-        if (prefetched != null) {
-            queueChapterPersistence(chapter, prefetched)
-            return prefetched
-        }
+        synchronized(lock) { prefetchedDetails.remove(key) }?.let { return it }
 
         val prefetchJob = synchronized(lock) { prefetchJobs[key] }
         if (prefetchJob != null) {
-            PresentationAccess.downloads.readChapter(chapter.url, downloadNovelUrl)?.let { downloaded ->
-                queueChapterPersistence(chapter, downloaded)
-                return downloaded
-            }
+            PresentationAccess.downloads.readChapter(chapter.url, downloadNovelUrl)?.let { return it }
             try {
                 prefetchJob.join()
             } catch (e: CancellationException) {
                 throw e
             }
-            synchronized(lock) { prefetchedDetails.remove(key) }?.let {
-                queueChapterPersistence(chapter, it)
-                return it
-            }
         }
 
         // The prefetch can finish between the first cache check and job lookup.
         // Check one more time before issuing a duplicate request.
-        synchronized(lock) { prefetchedDetails.remove(key) }?.let {
-            queueChapterPersistence(chapter, it)
-            return it
-        }
+        synchronized(lock) { prefetchedDetails.remove(key) }?.let { return it }
 
         val detail = try {
             cancellablePageRequest {
@@ -646,7 +652,6 @@ class ChapterPageModel(
                         "ChapterPageModel",
                         "Using downloaded chapter while offline: ${chapter.name}"
                     )
-                    queueChapterPersistence(chapter, downloaded)
                     return downloaded
                 }
             }
@@ -658,7 +663,6 @@ class ChapterPageModel(
             throw e
         }
         recordNetworkFetch(chapter, detail)
-        queueChapterPersistence(chapter, detail)
         return detail
     }
 
@@ -822,7 +826,6 @@ class ChapterPageModel(
             if (!isCurrentSessionLocked(currentSession) || fetchedCatalog?.isComplete != true ||
                 loadedChapters.any { !fetchedCatalog.isCompleteFor(it.chapter) }) return@synchronized false
             catalog = fetchedCatalog
-            chapterOrderState.value = orderedChapters
             true
         }
     }

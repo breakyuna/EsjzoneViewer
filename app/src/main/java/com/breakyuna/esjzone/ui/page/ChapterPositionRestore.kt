@@ -6,6 +6,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.TextLayoutResult
 import com.breakyuna.esjzone.app.PresentationAccess
+import com.breakyuna.esjzone.database.entity.LocalReadingActivity
 import com.breakyuna.esjzone.domain.reader.ReaderAnchor
 import com.breakyuna.esjzone.domain.reader.ReaderBlock
 import com.breakyuna.esjzone.domain.reader.ReaderTextOffsets
@@ -34,15 +35,19 @@ internal suspend fun lookupChapterResume(
     requested: Chapter,
     restoreLatest: Boolean
 ): ChapterResume? {
-    val saved = withContext(Dispatchers.IO) {
+    return withContext(Dispatchers.IO) {
         PresentationAccess.database.localReadingActivityDao().getLatestForIdentity(novelId, novelUrl)
-    } ?: return null
-    val savedChapter = Chapter(saved.chapterName, saved.chapterUrl, true)
+            ?.resumeFor(requested, restoreLatest)
+    }
+}
+
+internal fun LocalReadingActivity.resumeFor(requested: Chapter, restoreLatest: Boolean): ChapterResume? {
+    val savedChapter = Chapter(chapterName, chapterUrl, true)
     val savedKey = chapterIdentity(savedChapter)
     val requestedKey = chapterIdentity(requested)
     if (!restoreLatest && savedKey != requestedKey) return null
     val target = if (restoreLatest && savedKey.isNotBlank() && savedKey != requestedKey) savedChapter else requested
-    return ChapterResume(target, saved.chapterProgress, ReaderAnchor.decode(saved.anchor))
+    return ChapterResume(target, chapterProgress, ReaderAnchor.decode(anchor))
 }
 
 internal suspend fun restoreChapterPosition(

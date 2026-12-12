@@ -623,50 +623,44 @@ object BookshelfRepository {
                     .map { it.bookKey }
             )
         }
-        remoteByKey.values.forEach { remoteNovel ->
-            val key = keyFor(remoteNovel.url)
-            if (BookshelfSyncRules.shouldImport(key, localKeys, tombstoneKeys)) {
-                val existing = dao.findAnyWithCover(key)
+        val missing = remoteByKey.keys.filter { BookshelfSyncRules.shouldImport(it, localKeys, tombstoneKeys) }
+        missing.chunked(900).forEach { keys ->
+            // Ascending insertion time leaves the latest cover for each key.
+            val covers = dao.withCoversForKeys(keys).associateBy { it.bookKey }
+            val imports = keys.map { key ->
+                val remoteNovel = remoteByKey.getValue(key)
+                val existing = covers[key]
                 val resolvedCover = existing?.coverUrl?.takeIf { it.isNotBlank() }?.let { rawCover ->
                     runCatching { EsjzoneUrls.resolve(rawCover) }.getOrDefault(rawCover)
                 }.orEmpty()
-                val inserted = dao.insertIfAbsent(
-                    BookshelfEntry(
-                        scope = scope,
-                        bookKey = key,
-                        novelId = novelIdFor(remoteNovel.url),
-                        url = EsjzoneUrls.resolve(remoteNovel.url).substringBefore('#'),
-                        title = validNovelTitle(remoteNovel.name, novelIdFor(remoteNovel.url), remoteNovel.url),
-                        author = existing?.author.orEmpty(),
-                        coverUrl = resolvedCover,
-                        isAdult = existing?.isAdult ?: false,
-                        syncState = BookshelfSyncState.SYNCED
-                    )
+                val novelId = novelIdFor(remoteNovel.url)
+                val row = BookshelfEntry(
+                    scope = scope,
+                    bookKey = key,
+                    novelId = novelId,
+                    url = EsjzoneUrls.resolve(remoteNovel.url).substringBefore('#'),
+                    title = validNovelTitle(remoteNovel.name, novelId, remoteNovel.url),
+                    author = existing?.author.orEmpty(),
+                    coverUrl = resolvedCover,
+                    isAdult = existing?.isAdult ?: false,
+                    syncState = BookshelfSyncState.SYNCED
                 )
-                if (inserted != -1L) {
-                    localKeys += key
-                    added += 1
-                }
+                BookshelfSyncRules.remoteStatusChange(row, remoteNovel) ?: row
             }
+            added += dao.insertAllIfAbsent(imports).count { it != -1L }
         }
         // The favorite page itself exposes the latest chapter and update time;
         // persist that snapshot without touching local favorite/remove intent.
-        requireDatabase().withTransaction {
-            remoteByKey.values.forEach { remoteNovel ->
-                val key = keyFor(remoteNovel.url)
-                val current = dao.find(scope, key) ?: return@forEach
-                val latestUrl = remoteNovel.latestUrl.orEmpty()
-                val fingerprint = EsjzoneUrls.canonicalPageKey(latestUrl).ifBlank {
-                    listOf(remoteNovel.latestTitle.orEmpty(), remoteNovel.remoteUpdatedAt.orEmpty())
-                        .joinToString("|").takeIf { it != "|" }.orEmpty()
-                }
-                val effectiveFingerprint = fingerprint.ifBlank { current.latestFingerprint }
-                val changed = current.latestFingerprint.isNotBlank() && fingerprint.isNotBlank() &&
-                    current.latestFingerprint != fingerprint
+        if (remoteByKey.isNotEmpty()) requireDatabase().withTransaction {
+            // Refresh inside the transaction so a local read or removal during import wins.
+            val byKey = dao.getAll(scope).associateBy { it.bookKey }
+            remoteByKey.forEach { (key, remoteNovel) ->
+                val current = byKey[key] ?: return@forEach
+                val updated = BookshelfSyncRules.remoteStatusChange(current, remoteNovel) ?: return@forEach
                 dao.updateRemoteStatus(
-                    scope, key, remoteNovel.latestTitle.orEmpty(), latestUrl,
-                    remoteNovel.remoteLastViewedTitle.orEmpty(), remoteNovel.remoteUpdatedAt.orEmpty(),
-                    effectiveFingerprint, current.hasUpdate || changed
+                    scope, key, updated.latestChapterTitle, updated.latestChapterUrl,
+                    updated.remoteLastViewedTitle, updated.remoteUpdatedAt,
+                    updated.latestFingerprint, updated.hasUpdate
                 )
             }
         }

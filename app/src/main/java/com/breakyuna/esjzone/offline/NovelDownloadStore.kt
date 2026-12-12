@@ -63,7 +63,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.concurrent.locks.ReentrantLock
-import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -1491,20 +1491,23 @@ object NovelDownloadStore {
         val pendingChapters = targetRecords.filter { !it.downloaded }
         if (pendingChapters.isNotEmpty()) {
             val wenkuBlocked = java.util.concurrent.atomic.AtomicBoolean(false)
-            val semaphore = Semaphore(concurrency.coerceAtLeast(1))
-            val wenkuSemaphore = Semaphore(minOf(2, concurrency.coerceAtLeast(1)))
+            val workerCount = concurrency.coerceIn(1, pendingChapters.size)
+            val nextPending = AtomicInteger()
+            var savedCount = 0
+            val wenkuSemaphore = Semaphore(minOf(2, workerCount))
             val failedErrors = ConcurrentLinkedQueue<Throwable>()
             val skippedPasswordChapters = ConcurrentLinkedQueue<DownloadedChapterRecord>()
 
             try {
-                supervisorScope {
-                    pendingChapters.forEach { record ->
+                coroutineScope {
+                    repeat(workerCount) {
                         launch(Dispatchers.IO) {
-                            semaphore.withPermit {
+                            while (true) {
                                 currentCoroutineContext().ensureActive()
+                                val record = pendingChapters.getOrNull(nextPending.getAndIncrement()) ?: break
                                 if (wenkuBlocked.get() &&
                                     com.breakyuna.esjzone.novellibrary.novel.resolveChapterSource(record.url) ==
-                                    com.breakyuna.esjzone.novellibrary.novel.ChapterSource.WENKU8) return@withPermit
+                                    com.breakyuna.esjzone.novellibrary.novel.ChapterSource.WENKU8) continue
                                 reportProgress(record.name)
 
                                 var attempt = 0
@@ -1577,11 +1580,12 @@ object NovelDownloadStore {
                                     val saved = requireNotNull(savedContent)
                                     val fullyDownloaded = saved.hasAllImagesOnDisk(directory)
                                     val checkpoint = synchronized(ioLock) {
-                                        val finished = if (!record.isSaved) completedCounter.incrementAndGet()
-                                            else completedCounter.get()
+                                        if (!record.isSaved) completedCounter.incrementAndGet()
+                                        savedCount++
                                         currentRecords[record.index] = record.copy(downloaded = fullyDownloaded,
                                             requiresPassword = false, bodyAvailable = true, textLength = saved.body?.textLength)
-                                        if (finished % MANIFEST_CHECKPOINT_INTERVAL == 0 || finished == totalCount) {
+                                        // Count repaired images too. The final snapshot is always published in finally.
+                                        if (savedCount % MANIFEST_CHECKPOINT_INTERVAL == 0 && savedCount < pendingChapters.size) {
                                             manifestFrom(novel, currentRecords.toList(), System.currentTimeMillis(),
                                                 complete = currentRecords.all { it.downloaded }, commonPassword = previousCommonPassword)
                                         } else null
@@ -2323,22 +2327,21 @@ object NovelDownloadStore {
         val file = directoryIndexCache ?: return
         val root = rootDirectory ?: return
         runCatching {
+            val previous = if (!novelDirectoryIndexLoaded) loadDirectoryHints(root) else null
+            val known = novelDirectories.entries.associate { it.value.name to it.key }
+            val folders = previous?.directories.orEmpty().filterValues { it !in novelDirectories } + known
+            val documents = (previous?.documentUris.orEmpty() + novelDirectories.values.mapNotNull { directory ->
+                directory.documentUriHint()?.let { directory.name to it }
+            }.toMap()).filterKeys { it in folders }
+            val hints = DirectoryHints(root.absolutePath, folders,
+                root.documentUriHint() ?: previous?.rootDocumentUri, documents)
+            if (hints == savedDirectoryHints && file.isFile) return
             val temporary = File(file.parentFile, "${file.name}.tmp")
             try {
-                temporary.writer().use { writer ->
-                    val previous = if (!novelDirectoryIndexLoaded) loadDirectoryHints(root) else null
-                    val known = novelDirectories.entries.associate { it.value.name to it.key }
-                    val folders = previous?.directories.orEmpty().filterValues { it !in known.values } + known
-                    val documents = (previous?.documentUris.orEmpty() + novelDirectories.values.mapNotNull { directory ->
-                        directory.documentUriHint()?.let { directory.name to it }
-                    }.toMap()).filterKeys { it in folders }
-                    val hints = DirectoryHints(root.absolutePath, folders,
-                        root.documentUriHint() ?: previous?.rootDocumentUri, documents)
-                    gson.toJson(hints, writer)
-                    savedDirectoryHints = hints
-                    directoryHintsRead = true
-                }
+                temporary.writer().use { writer -> gson.toJson(hints, writer) }
                 check(temporary.renameTo(file))
+                savedDirectoryHints = hints
+                directoryHintsRead = true
             } finally { temporary.delete() }
         }.onFailure { AppLogger.w("NovelDownloadStore", "Unable to cache download directory index", it) }
     }

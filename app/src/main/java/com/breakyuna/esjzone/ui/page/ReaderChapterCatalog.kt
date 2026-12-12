@@ -6,7 +6,7 @@ import com.breakyuna.esjzone.novellibrary.novel.Chapter
 internal class ReaderChapterCatalog(source: List<Chapter>, complete: Boolean = true) {
     val chapters: List<Chapter>
     val isComplete: Boolean
-    private val indices: Map<String, Int>
+    val indices: Map<String, Int>
 
     init {
         val ordered = ArrayList<Chapter>()

@@ -66,7 +66,8 @@ internal object PageCache {
     // Tokens stay live only while a requester or an in-flight operation owns them.
     private val requests = WeakHashMap<WriteToken, String>()
     private val versions = mutableMapOf<String, Long>()
-    private val bodyFingerprints = mutableMapOf<String, String>()
+    private data class BodyStamp(val fingerprint: String, val fetchedAt: Long)
+    private val bodyStamps = mutableMapOf<String, BodyStamp>()
     private var nextRequest = 0L
     private var nextVersion = 0L
 
@@ -99,7 +100,7 @@ internal object PageCache {
         epoch += 1L
         requests.clear()
         versions.clear()
-        bodyFingerprints.clear()
+        bodyStamps.clear()
     }
 
     @Volatile
@@ -183,7 +184,7 @@ internal object PageCache {
             return synchronized(ioLock) {
                 if (versions[opened.id] != opened.version || !matchesReference(opened.reference.split(':'))) null
                 else {
-                    bodyFingerprints[opened.id] = fingerprint
+                    bodyStamps[opened.id] = BodyStamp(fingerprint, entry.fetchedAt)
                     if (nowMillis - opened.file.lastModified() >= ACCESS_TOUCH_INTERVAL_MILLIS) {
                         opened.file.setLastModified(nowMillis)
                     }
@@ -200,7 +201,7 @@ internal object PageCache {
         val fingerprint = digest(body)
         return synchronized(ioLock) {
             val id = digest(key)
-            if (bodyFingerprints[id] != fingerprint) null else reference(key)
+            if (bodyStamps[id]?.fingerprint != fingerprint) null else reference(key)
         }
     }
 
@@ -287,7 +288,7 @@ internal object PageCache {
                     if (!existed) cachedEntryCount += 1
                     val id = digest(key)
                     versions[id] = ++nextVersion
-                    if (fingerprint == null) bodyFingerprints.remove(id) else bodyFingerprints[id] = fingerprint
+                    if (fingerprint == null) bodyStamps.remove(id) else bodyStamps[id] = BodyStamp(fingerprint, nowMillis)
                     CacheDiagnostics.record(CacheEventType.UPDATE, diagnosticLayer(key),
                         if (existed) CacheEventReason.REPLACED else CacheEventReason.STORED, fileId = id, bytes = file.length())
                     if (!key.startsWith("chapter-structured-v2|")) remove(structuredKey(key), CacheEventReason.SOURCE_UPDATED)
@@ -327,7 +328,7 @@ internal object PageCache {
     private fun removeId(id: String, reason: CacheEventReason, layer: CacheLayer = CacheLayer.PAGE) {
         requests.values.remove(id)
         versions.remove(id)
-        bodyFingerprints.remove(id)
+        bodyStamps.remove(id)
         val file = directory?.let { File(it, "$FILE_PREFIX-$id.html") } ?: return
         val length = file.length()
         if (runCatching { file.delete() }.getOrDefault(false)) {
@@ -342,11 +343,23 @@ internal object PageCache {
     internal fun structuredKey(key: String): String = "chapter-structured-v2|$key"
 
     internal fun writeDerived(key: String, sourceBody: String, json: String): String? {
-        val source = readEntry(key)?.takeIf { it.body == sourceBody } ?: return null
-        val prepared = prepareWrite(structuredKey(key), source.fetchedAt, sourceReference = source.reference) {
+        val id = digest(key)
+        val structured = structuredKey(key)
+        val structuredId = digest(structured)
+        val fingerprint = digest(sourceBody)
+        // Capture the timestamp and reference from the same committed version.
+        val (fetchedAt, reference) = synchronized(ioLock) {
+            val stamp = bodyStamps[id] ?: return@synchronized null
+            val file = directory?.let { File(it, "$FILE_PREFIX-$id.html") }
+            val version = versions[id]
+            if (stamp.fingerprint != fingerprint || stamp.fetchedAt > System.currentTimeMillis() ||
+                file?.isFile != true || version == null) return null
+            stamp.fetchedAt to "$id:$structuredId:$epoch:$version"
+        } ?: readEntry(key)?.takeIf { it.body == sourceBody }?.let { it.fetchedAt to it.reference } ?: return null
+        val prepared = prepareWrite(structured, fetchedAt, sourceReference = reference) {
             it.write(json)
         } ?: return null
-        return prepared.use { if (it.commit()) source.reference else null }
+        return prepared.use { if (it.commit()) reference else null }
     }
 
     fun remove(key: String, reason: CacheEventReason = CacheEventReason.INVALIDATED) = synchronized(ioLock) {
@@ -399,7 +412,7 @@ internal object PageCache {
 
     private fun digest(key: String): String = MessageDigest.getInstance("SHA-256")
         .digest(key.toByteArray(StandardCharsets.UTF_8))
-        .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        .toHexString()
 
     private fun diagnosticLayer(key: String): CacheLayer = when {
         key.startsWith("chapter-structured-v2|") -> CacheLayer.CHAPTER
@@ -449,7 +462,7 @@ internal object PageCache {
                 val id = file.name.removePrefix("$FILE_PREFIX-").removeSuffix(".html")
                 requests.values.remove(id)
                 versions.remove(id)
-        bodyFingerprints.remove(id)
+                bodyStamps.remove(id)
                 total -= length
                 count -= 1
                 CacheDiagnostics.record(CacheEventType.EVICT, CacheLayer.PAGE, CacheEventReason.CAPACITY,
