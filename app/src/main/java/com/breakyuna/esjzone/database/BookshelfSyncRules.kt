@@ -7,6 +7,10 @@ import com.breakyuna.esjzone.novellibrary.novel.FavoriteNovel
 
 /** Pure merge rules kept separate from Room/network code for regression tests. */
 object BookshelfSyncRules {
+    internal fun canSeedFavorite(remoteFavorite: Boolean, hasLocalIntent: Boolean): Boolean =
+        remoteFavorite && !hasLocalIntent
+
+
     /** Local rows are retained; tombstones are the only rows excluded from import. */
     fun mergedVisibleKeys(
         localKeys: Set<String>,

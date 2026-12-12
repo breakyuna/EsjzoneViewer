@@ -52,10 +52,12 @@ fun GlobalText(
     val displayed = if (script == ReaderScript.ORIGINAL || text.length <= 512) {
         remember(text, script) { ReaderScriptConverter.convert(text, script) }
     } else {
-        val converted by produceState(text, text, script) {
-            value = withContext(Dispatchers.Default) { ReaderScriptConverter.convert(text, script) }
+        androidx.compose.runtime.key(text, script) {
+            val converted by produceState(text, text, script) {
+                value = withContext(Dispatchers.Default) { ReaderScriptConverter.convert(text, script) }
+            }
+            converted
         }
-        converted
     }
     MaterialText(
         text = displayed, modifier = modifier, color = color, fontSize = fontSize,
@@ -92,10 +94,12 @@ fun GlobalText(
     val displayed = if (script == ReaderScript.ORIGINAL || text.length <= 512) {
         remember(text, script) { convertAnnotatedText(text, script) }
     } else {
-        val converted by produceState(text, text, script) {
-            value = withContext(Dispatchers.Default) { convertAnnotatedText(text, script) }
+        androidx.compose.runtime.key(text, script) {
+            val converted by produceState(text, text, script) {
+                value = withContext(Dispatchers.Default) { convertAnnotatedText(text, script) }
+            }
+            converted
         }
-        converted
     }
     MaterialText(
         text = displayed, modifier = modifier, color = color, fontSize = fontSize,
@@ -110,10 +114,11 @@ fun GlobalText(
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun convertAnnotatedText(text: AnnotatedString, script: ReaderScript): AnnotatedString {
     if (script == ReaderScript.ORIGINAL) return text
-    val converted = ReaderScriptConverter.convert(text.text, script)
+    val mapping = ReaderScriptConverter.mapping(text.text, script)
+    val converted = mapping.text
     val offsets = HashMap<Int, Int>()
     fun offset(index: Int): Int = offsets.getOrPut(index) {
-        ReaderScriptConverter.convert(text.text.substring(0, index), script).length
+        mapping.toDisplay(index)
     }
     return AnnotatedString.Builder(converted).apply {
         text.spanStyles.forEach { addStyle(it.item, offset(it.start), offset(it.end)) }

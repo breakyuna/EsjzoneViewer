@@ -180,11 +180,11 @@ class AppContainer(
     }
 
     suspend fun initializeAsync() = withContext(Dispatchers.IO) {
+        CoverLoadingPolicy.initialize(appContext)
         CloudViewReports.initialize(appContext.filesDir)
         AppLogger.i("Startup", "Opening database and cleaning obsolete reader data")
         database.cacheDao().deleteObsoleteReaderUnderlines()
         AppLogger.i("Startup", "Database ready")
-        CoverLoadingPolicy.initialize(appContext)
         coroutineScope {
             launch { initializeCaches() }
             launch { initializeDownloads() }

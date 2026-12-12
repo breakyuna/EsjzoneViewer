@@ -90,7 +90,10 @@ internal class WenkuWebViewSession(context: Context, private val userAgent: Stri
                 }
                 if (html != null && CloudflareChallenge.hasChallengeDocumentMarkers(html)) html = null
             }
-            if (html == null) html = navigate(browser, url, token, deadline)
+            if (html == null) {
+                if (System.currentTimeMillis() >= deadline) throw IOException("Browser fetch timed out")
+                html = navigate(browser, url, token, deadline)
+            }
             ready = true
             lastUse = System.currentTimeMillis()
             return html

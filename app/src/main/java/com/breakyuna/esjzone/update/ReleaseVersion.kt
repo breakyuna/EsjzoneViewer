@@ -29,6 +29,20 @@ internal object ReleaseVersion {
                 .compareTo(BigInteger(current.groupValues[index]))
             if (order != 0) return order > 0
         }
-        return false
+        val next = latest.groupValues[4].split('.')
+        val previous = current.groupValues[4].split('.')
+        if (next.first().isEmpty() || previous.first().isEmpty()) return false
+        for (index in 0 until minOf(next.size, previous.size)) {
+            val left = next[index]
+            val right = previous[index]
+            val order = when {
+                left.all(Char::isDigit) && right.all(Char::isDigit) -> BigInteger(left).compareTo(BigInteger(right))
+                left.all(Char::isDigit) -> -1
+                right.all(Char::isDigit) -> 1
+                else -> left.compareTo(right)
+            }
+            if (order != 0) return order > 0
+        }
+        return next.size > previous.size
     }
 }

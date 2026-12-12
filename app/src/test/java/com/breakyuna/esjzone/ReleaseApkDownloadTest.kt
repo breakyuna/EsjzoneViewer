@@ -12,6 +12,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReleaseApkDownloadTest {
+    @Test fun sameCorePrereleasesCompareNumericPartsInOrder() {
+        assertTrue(ReleaseVersion.isNewerForInstalledChannel("v1.2.3-beta.10", "1.2.3-beta.2"))
+        assertFalse(ReleaseVersion.isNewerForInstalledChannel("1.2.3-beta.2", "1.2.3-beta.10"))
+        assertFalse(ReleaseVersion.isNewerForInstalledChannel("v1.2.3", "1.2.3"))
+    }
+
     private val tag = "v0.2.4"
     private fun asset(name: String = "EsjzoneViewer-$tag.apk") = ReleaseApkAsset(
         name, "https://github.com/breakyuna/EsjzoneViewer/releases/download/$tag/$name", 3

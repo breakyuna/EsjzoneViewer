@@ -35,6 +35,8 @@ import com.breakyuna.esjzone.ui.navigation.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 
 /** A local catalog: opening it never requests a detail page. */
 class DownloadedNovelPage(private val url: String) : AppDestination {
@@ -135,13 +137,19 @@ private class DownloadedNovelModel(private val url: String) : AppStateViewModel<
     fun reload() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch(Dispatchers.IO) {
-            combine(PresentationAccess.downloads.observeNovelChanges(url), PresentationAccess.database.localReadingActivityDao().observeAll()) {
-                _, histories -> histories
-            }.collectLatest { histories ->
+            val bookKey = NovelDownloadStore.chapterKey(url)
+            val novelId = novelTitleId("", url)
+            val latestChapter = PresentationAccess.database.localReadingActivityDao().observeAll().map { histories ->
+                histories.firstOrNull {
+                    NovelDownloadStore.chapterKey(it.novelUrl) == bookKey ||
+                        it.novelId.isNotBlank() && it.novelId == novelId
+                }
+            }.distinctUntilChangedBy { it?.chapterUrl }
+            combine(PresentationAccess.downloads.observeNovelChanges(url), latestChapter) { _, history ->
+                history
+            }.collectLatest { history ->
                 try {
                     val manifest = PresentationAccess.downloads.manifest(url)
-                    val history = histories.firstOrNull { NovelDownloadStore.chapterKey(it.novelUrl) == NovelDownloadStore.chapterKey(url) ||
-                        it.novelId.isNotBlank() && it.novelId == novelTitleId("", url) }
                     mutableState.value = State(manifest, history, loading = false, busy = mutableState.value.busy)
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { mutableState.value = mutableState.value.copy(loading = false, failed = true) }

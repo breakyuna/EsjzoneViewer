@@ -147,6 +147,7 @@ object BookmarksPage : AppDestination {
             selected = emptySet()
         }
 
+        androidx.activity.compose.BackHandler(enabled = editing && !showDeleteDialog) { exitEditing() }
         Scaffold(
             topBar = {
                 Column {
@@ -374,7 +375,7 @@ object BookmarksPage : AppDestination {
 
         if (showDeleteDialog) {
             AlertDialog(
-                onDismissRequest = { showDeleteDialog = false },
+                onDismissRequest = { if (!deleting) showDeleteDialog = false },
                 title = { Text(stringResource(
                     if (deletingUnderlines) R.string.underline_delete_title else R.string.bookmark_delete_title,
                     if (deletingUnderlines) pendingUnderlineDelete.size else pendingDelete.size)) },
@@ -404,7 +405,7 @@ object BookmarksPage : AppDestination {
                         Text(stringResource(R.string.bookmark_delete_action), color = MaterialTheme.colorScheme.error)
                     }
                 },
-                dismissButton = { TextButton(onClick = { showDeleteDialog = false }) { Text(stringResource(android.R.string.cancel)) } }
+                dismissButton = { TextButton(enabled = !deleting, onClick = { showDeleteDialog = false }) { Text(stringResource(android.R.string.cancel)) } }
             )
         }
     }

@@ -85,7 +85,11 @@ internal class ChapterPagination(
     val key = layoutKey + listOf(chapters)
     val canMeasure: Boolean get() = widthPx > 0 && heightPx > 0
 
-    suspend fun measure(previous: ReaderPaginationSnapshot?, transform: (String) -> String): ReaderPaginationSnapshot {
+    suspend fun measure(
+        previous: ReaderPaginationSnapshot?,
+        transform: (String) -> String,
+        blockMappings: Map<ReaderBlock, com.breakyuna.esjzone.domain.reader.ReaderTextOffsets>
+    ): ReaderPaginationSnapshot {
         val started = System.nanoTime()
         val cached = previous?.takeIf { it.layoutKey == layoutKey }?.pages.orEmpty()
         val snapshot = withContext(Dispatchers.Default) {
@@ -109,7 +113,7 @@ internal class ChapterPagination(
                         index, chapterPages.size, emptyList(), page)
                 }
             }
-            ReaderPaginationSnapshot(key, layoutKey, pages, items)
+            ReaderPaginationSnapshot(key, layoutKey, pages, items, blockMappings)
         }
         AppLogger.i("ReaderTiming", "paginationMs=${(System.nanoTime() - started) / 1_000_000} chapters=${entries.size} pages=${snapshot.items.size}")
         return snapshot
@@ -130,7 +134,8 @@ internal data class ReaderPaginationSnapshot(
     val key: List<Any?>,
     val layoutKey: List<Any?>,
     val pages: Map<ReaderChapter, List<ReaderPage>>,
-    val items: List<ReaderDisplayItem>
+    val items: List<ReaderDisplayItem>,
+    val blockMappings: Map<ReaderBlock, com.breakyuna.esjzone.domain.reader.ReaderTextOffsets>
 ) {
     fun itemsFor(entries: List<ReaderChapter>): List<ReaderDisplayItem> {
         // Retain the password page's stable key until its replacement body is paginated.

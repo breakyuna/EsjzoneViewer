@@ -26,6 +26,7 @@ import com.breakyuna.esjzone.network.isNovelRemoved
 import com.breakyuna.esjzone.novellibrary.novel.DetailedNovel
 import com.breakyuna.esjzone.novellibrary.novel.Novel
 import com.breakyuna.esjzone.util.AppLogger
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,7 @@ class NovelPageModel(
     private val detailLoadLock = Any()
     private var detailLoadStarted = false
     private val favoriteIntentVersion = AtomicLong(0L)
+    private val observedLocalShelfEntry = AtomicBoolean(false)
     private val mutableCleanupState = MutableStateFlow(CleanupState.Idle)
     val cleanupState = mutableCleanupState.asStateFlow()
 
@@ -177,6 +179,13 @@ class NovelPageModel(
         getDetail(forceRefresh = true)
     }
 
+    val hasFavoriteIntent: Boolean get() = favoriteIntentVersion.get() != 0L
+    val sawLocalShelfEntry: Boolean get() = observedLocalShelfEntry.get()
+
+    fun noteLocalShelfEntry() {
+        observedLocalShelfEntry.set(true)
+    }
+
     fun persistFavorite(desired: Boolean) {
         val version = favoriteIntentVersion.incrementAndGet()
         if (mutableCleanupState.value != CleanupState.Cleaning) {
@@ -258,7 +267,7 @@ class NovelPageModel(
         } else FavoriteNovel(title, novel.url)
     }
 
-    fun seedFavoriteMetadata(author: String, coverUrl: String, isAdult: Boolean) {
+    fun seedFavoriteMetadata(author: String, coverUrl: String, isAdult: Boolean, remoteFavorite: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 BookshelfRepository.seedRemoteFavorite(
@@ -266,7 +275,12 @@ class NovelPageModel(
                     novel = favoriteSource(),
                     author = author,
                     coverUrl = coverUrl,
-                    isAdult = isAdult
+                    isAdult = isAdult,
+                    canInsert = {
+                        com.breakyuna.esjzone.database.BookshelfSyncRules.canSeedFavorite(
+                            remoteFavorite, hasFavoriteIntent || sawLocalShelfEntry
+                        )
+                    }
                 )
             } catch (error: CancellationException) {
                 throw error

@@ -36,6 +36,15 @@
             android:name=".ui.page.InAppBrowserActivity"
             android:exported="false" />
         <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.log-share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/log_share_paths" />
+        </provider>
+        <provider
             android:name=".update.AppUpdateFileProvider"
             android:authorities="${applicationId}.app-updates"
             android:exported="false"

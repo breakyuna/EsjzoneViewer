@@ -406,7 +406,11 @@ class StorageFile private constructor(
                 val result = try {
                     context.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_MIME_TYPE,
                         DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { cursor ->
-                        if (!cursor.moveToFirst()) null else Metadata(cursor.getString(0), cursor.getLong(1), cursor.getString(2))
+                        if (!cursor.moveToFirst()) null else {
+                            val type = cursor.getString(0) ?: throw StorageAccessException()
+                            val name = cursor.getString(2) ?: throw StorageAccessException()
+                            Metadata(type, if (cursor.isNull(1)) 0L else cursor.getLong(1), name)
+                        }
                     }
                 } catch (error: java.io.FileNotFoundException) {
                     if (path.isEmpty()) throw StorageAccessException(error)
@@ -433,12 +437,13 @@ class StorageFile private constructor(
             val names = cursor.use {
                 buildList {
                     while (it.moveToNext()) {
+                        val id = it.getString(0)
                         val name = it.getString(1)
                         // Display names are provider data, not trusted relative paths.
-                        if (name.isNullOrBlank() || name == "." || name == ".." || '/' in name || '\\' in name) continue
+                        if (id.isNullOrBlank() || name.isNullOrBlank() || name == "." || name == ".." || '/' in name || '\\' in name) continue
                         val childPath = listOf(path, name).filter(String::isNotEmpty).joinToString("/")
-                        remember(childPath, DocumentsContract.buildDocumentUriUsingTree(root, it.getString(0)))
-                        val metadata = Metadata(it.getString(2), it.getLong(3), name)
+                        remember(childPath, DocumentsContract.buildDocumentUriUsingTree(root, id))
+                        val metadata = Metadata(it.getString(2).orEmpty(), if (it.isNull(3)) 0L else it.getLong(3), name)
                         metadataSnapshot.get()?.set(childPath, metadata)
                         add(name to metadata)
                     }

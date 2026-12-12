@@ -281,6 +281,9 @@ class NovelPage(
         val localShelfEntry by remember(authorization, novel.url) {
             BookshelfRepository.observeEntry(authorization, novel.url)
         }.collectAsStateWithLifecycle(initialValue = null)
+        LaunchedEffect(localShelfEntry != null) {
+            if (localShelfEntry != null) screenModel.noteLocalShelfEntry()
+        }
         val detailed = (state as? NovelPageModel.State.Result)?.detailed
         val readingId = detailed?.id()?.takeIf(String::isNotBlank)
             ?: BookshelfRepository.novelIdFor(novel.url)
@@ -424,28 +427,42 @@ class NovelPage(
                             }
                         }
 
-                        LaunchedEffect(detailed.isFavorite, localShelfEntry?.operationVersion, snapshot.fromDownload) {
+                        LaunchedEffect(detailed, snapshot.fromDownload, snapshot.refreshing, localShelfEntry?.visible) {
                             // A local row is authoritative for the visual toggle;
                             // the detail response only supplements missing metadata.
-                            if (!snapshot.fromDownload && (localShelfEntry != null || detailed.isFavorite)) {
+                            if (!snapshot.fromDownload && (localShelfEntry?.visible == true || detailed.isFavorite)) {
                                 screenModel.seedFavoriteMetadata(
                                     author = detailed.author,
                                     coverUrl = detailed.coverUrl,
-                                    isAdult = detailed.isAdult
+                                    isAdult = detailed.isAdult,
+                                    remoteFavorite = detailed.isFavorite && localShelfEntry == null &&
+                                        !snapshot.refreshing && snapshot.refreshFailure == null && !snapshot.removedRemotely
                                 )
                             }
                         }
                         LaunchedEffect(localShelfEntry?.operationVersion, localShelfEntry?.visible, detailed.isFavorite) {
                             localShelfEntry?.let {
+                                screenModel.noteLocalShelfEntry()
                                 favoriteState.value = it.visible
                                 rememberedFavorite = it.visible
                             } ?: run {
-                                if (!snapshot.fromDownload) rememberedFavorite = detailed.isFavorite
+                                if (!screenModel.hasFavoriteIntent) {
+                                    if (screenModel.sawLocalShelfEntry) {
+                                        favoriteState.value = false
+                                        rememberedFavorite = false
+                                    } else if (!snapshot.fromDownload) {
+                                        rememberedFavorite = detailed.isFavorite
+                                    }
+                                }
                             }
                         }
 
                         novelDetailItems(
                             detailed = detailed,
+                            onCommentPageChanged = {
+                                detailListState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "detail-comments" }
+                                    ?.let { detailListState.requestScrollToItem(it.index) }
+                            },
                             authorization = authorization,
                             history = history,
                             historyState = historyState,
@@ -677,6 +694,7 @@ private data class NovelDetailContent(
 @Composable
 private fun novelDetailItems(
     detailed: DetailedNovel,
+    onCommentPageChanged: () -> Unit,
     authorization: Authorization,
     history: ChapterStateHolder,
     historyState: androidx.compose.runtime.MutableState<com.breakyuna.esjzone.novellibrary.novel.Chapter?>,
@@ -1143,6 +1161,7 @@ private fun novelDetailItems(
                 Spacer(modifier = Modifier.height(AppSpacing.sm))
                 CommentSectionContent(
                     model = commentModel,
+                    onPageChanged = onCommentPageChanged,
                     onLinkClick = rememberCommunityLinkOpener(navigator),
                     showHeader = false,
                     modifier = Modifier.fillMaxWidth()

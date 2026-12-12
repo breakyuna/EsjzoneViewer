@@ -288,7 +288,10 @@ object ReadingStatisticsPage : AppDestination {
                             {
                                 StatisticsPanel(stringResource(R.string.reading_stats_ranking)) {
                                     StatPeriodFilter(listOf(7, 30, null), rankingDays) { rankingDays = it }
-                                    val topBooks = current.rankings[rankingDays].orEmpty()
+                                    val adultAllowed by PresentationAccess.settings.adult
+                                    val topBooks = current.rankings[rankingDays].orEmpty().filter {
+                                        adultAllowed || current.activitiesByBook[it.bookKey]?.isAdult != true
+                                    }
                                     if (topBooks.isEmpty()) {
                                         StatisticsEmptyState(stringResource(R.string.reading_stats_no_books))
                                     } else {
@@ -521,9 +524,9 @@ private fun TagDonutChart(tags: List<ReadingTagTotal>, tagColors: Map<String?, C
     BoxWithConstraints(Modifier.fillMaxWidth().height(chartHeight)) {
         val labelWidth = 64.dp
         val labelGap = 8.dp
-        val labelRadiusX = maxWidth / 2 - labelWidth - labelGap
+        val labelRadiusX = (maxWidth / 2 - labelWidth - labelGap).coerceAtLeast(1.dp)
         val labelRadiusY = chartHeight / 2 - 28.dp
-        val radius = minOf(80.dp, maxWidth * .21f, labelRadiusX - labelGap)
+        val radius = minOf(80.dp, maxWidth * .21f, labelRadiusX - labelGap).coerceAtLeast(25.dp)
         // Intersect each sector's radius with the label ellipse, then connect horizontally.
         val elbowPositions = middleAngles.map { degrees ->
             val angle = Math.toRadians(degrees.toDouble())

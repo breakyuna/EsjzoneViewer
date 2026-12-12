@@ -172,8 +172,9 @@ internal object PageCache {
                 val id = digest(key)
                 val version = versions.getOrPut(id) { ++nextVersion }
                 val sourceId = digest(sourceKey)
+                val sourceVersion = versions.getOrPut(sourceId) { version }
                 ReadHandle(file.storedTextReader(), file, id, version,
-                    "$sourceId:${digest(structuredKey(sourceKey))}:$epoch:${versions[sourceId] ?: version}")
+                    "$sourceId:${digest(structuredKey(sourceKey))}:$epoch:$sourceVersion")
             }
             val entry = opened.reader.use { reader ->
                 val fetchedAt = reader.readLine()?.toLongOrNull() ?: return null

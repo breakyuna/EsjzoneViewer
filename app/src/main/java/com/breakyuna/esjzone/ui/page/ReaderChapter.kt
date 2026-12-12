@@ -92,12 +92,16 @@ internal fun MutableMap<String, ReaderChapterPasswordState>.finishPasswordSubmis
 }
 
 /** Replace in place so unlocking cannot append, reorder, or restore a trimmed chapter. */
-internal fun MutableList<ReaderChapter>.replacePasswordChapter(chapter: Chapter, detail: DetailedChapter): Boolean {
+internal fun MutableList<ReaderChapter>.replacePasswordChapter(
+    chapter: Chapter,
+    detail: DetailedChapter,
+    document: ReaderChapterDocument? = null
+): Boolean {
     val index = indexOfFirst { chapterIdentity(it.chapter) == chapterIdentity(chapter) && it.requiresPassword }
     if (index < 0) return false
     val original = this[index].chapter
     this[index] = ReaderChapter(
-        original, detail.toReaderDocument(original), detail.previous, detail.next,
+        original, document ?: detail.toReaderDocument(original), detail.previous, detail.next,
         servedFromDownload = detail.servedFromDownload,
         servedFromNetwork = detail.servedFromNetwork
     )

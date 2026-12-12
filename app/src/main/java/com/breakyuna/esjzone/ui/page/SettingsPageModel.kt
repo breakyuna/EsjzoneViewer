@@ -4,8 +4,6 @@ import androidx.lifecycle.viewModelScope
 import com.breakyuna.esjzone.app.PresentationAccess
 
 import com.breakyuna.esjzone.ui.navigation.AppStateViewModel
-import com.breakyuna.esjzone.AppLanguage
-import com.breakyuna.esjzone.database.dao.put
 import com.breakyuna.esjzone.network.Authorization
 import com.breakyuna.esjzone.network.features.logout
 import com.breakyuna.esjzone.util.AppLogger
@@ -44,32 +42,6 @@ class SettingsPageModel : AppStateViewModel<SettingsPageModel.State>(State()) {
             } catch (error: CancellationException) { throw error
             } catch (_: Exception) {
                 mutableState.update { it.copy(autoBackupFailed = true) }
-            }
-        }
-    }
-
-    fun persist(key: String, value: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                when (key) {
-                    "adult", "show_adult" -> PresentationAccess.settings.setAdult(value.toBooleanStrictOrNull() ?: return@launch)
-                    "domain" -> {
-                        PresentationAccess.settings.setDomain(value)
-                        com.breakyuna.esjzone.network.features.HistoryDataCache.clearMemory()
-                    }
-                    "language" -> PresentationAccess.settings.setLanguage(AppLanguage.fromCode(value))
-                    PresentationAccess.settings.READER_AUTO_SAVE_KEY ->
-                        PresentationAccess.settings.setReaderAutoSave(value.toBooleanStrictOrNull() ?: return@launch)
-                    PresentationAccess.settings.DOWNLOAD_CONCURRENCY_KEY ->
-                        PresentationAccess.settings.setDownloadConcurrency(value.toIntOrNull() ?: return@launch)
-                    PresentationAccess.settings.START_TAB_KEY ->
-                        PresentationAccess.settings.setStartTab(value)
-                    else -> PresentationAccess.database.cacheDao().put(key, value)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLogger.e("SettingsPageModel", "Failed to persist setting: $key", e)
             }
         }
     }

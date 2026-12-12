@@ -465,6 +465,7 @@ internal fun CommentSectionContent(
     modifier: Modifier = Modifier,
     showHeader: Boolean = true,
     scrollState: androidx.compose.foundation.ScrollState? = null,
+    onPageChanged: (() -> Unit)? = null,
     onLinkClick: (String) -> Unit
 ) {
     val state by model.state.collectAsStateWithLifecycle()
@@ -516,6 +517,7 @@ internal fun CommentSectionContent(
                 modifier = modifier,
                 onReply = ::selectReply,
                 scrollState = scrollState,
+                onPageChanged = onPageChanged,
                 onLinkClick = onLinkClick,
             )
         }
@@ -529,6 +531,7 @@ internal fun CommentSectionContent(
                 modifier = modifier,
                 onReply = if (snapshot.removedRemotely) null else ::selectReply,
                 scrollState = scrollState,
+                onPageChanged = onPageChanged,
                 onLinkClick = onLinkClick,
             )
         }
@@ -626,6 +629,7 @@ private fun CommentSection(
     modifier: Modifier,
     onReply: ((Comment) -> Unit)?,
     scrollState: androidx.compose.foundation.ScrollState? = null,
+    onPageChanged: (() -> Unit)? = null,
     onLinkClick: (String) -> Unit
 ) {
     val pages = remember(comments) { comments.chunked(COMMENT_PAGE_SIZE) }
@@ -667,6 +671,7 @@ private fun CommentSection(
     LaunchedEffect(safePageIndex) {
         val pageChanged = lastDisplayedPage != safePageIndex
         lastDisplayedPage = safePageIndex
+        if (pageChanged) onPageChanged?.invoke()
         if (pageChanged && scrollState != null && scrollState.value != 0) {
             scrollState.animateScrollTo(0)
         }

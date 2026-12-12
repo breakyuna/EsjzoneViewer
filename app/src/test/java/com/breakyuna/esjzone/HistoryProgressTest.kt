@@ -20,6 +20,13 @@ import org.junit.Test
 
 /** Pure boundary coverage for the local history book-progress projection. */
 class HistoryProgressTest {
+    @Test fun hiddenAdultModeStillShowsUnclassifiedHistory() {
+        assertTrue(com.breakyuna.esjzone.ui.page.historyRowIncluded(false, null))
+        assertTrue(com.breakyuna.esjzone.ui.page.historyRowIncluded(false, false))
+        assertFalse(com.breakyuna.esjzone.ui.page.historyRowIncluded(false, true))
+        assertTrue(com.breakyuna.esjzone.ui.page.historyRowIncluded(true, true))
+    }
+
     @Test
     fun cloudHistoryOpensTheRecordedChapterOrFallsBackToBook() {
         val chapter = Chapter("Cloud chapter", "/forum/9001/9201.html", true)

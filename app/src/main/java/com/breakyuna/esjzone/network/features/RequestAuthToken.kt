@@ -4,7 +4,8 @@ import com.breakyuna.esjzone.network.pageRequestCancellation
 import com.breakyuna.esjzone.network.readTextBounded
 import com.breakyuna.esjzone.network.Authorization
 import com.breakyuna.esjzone.network.EsjzoneClient
-import com.breakyuna.esjzone.util.AppLogger
+import com.breakyuna.esjzone.network.NetworkRequestException
+import com.breakyuna.esjzone.network.NetworkHttpException
 import kotlinx.coroutines.CancellationException
 import okhttp3.FormBody
 import okhttp3.Request
@@ -26,16 +27,15 @@ fun EsjzoneClient.requestAuthToken(authorization: Authorization, url: String): S
                 .build()
         ).also { cancellation?.attach(it) }.execute().use { response ->
             if (!response.isSuccessful) {
-                ""
+                throw NetworkHttpException(url, response.code)
             } else {
                 parseAuthorizationToken(response.body?.readTextBounded().orEmpty()).orEmpty()
             }
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        if (cancellation?.isCancelled() != true) AppLogger.e("RequestAuthToken", "Auth token request failed", e)
-        ""
+    } catch (error: java.io.IOException) {
+        if (cancellation?.isCancelled() == true) throw CancellationException("Token request cancelled")
+        if (error is NetworkHttpException) throw error
+        throw NetworkRequestException(url, error)
     } finally {
         cancellation?.detachCall()
     }

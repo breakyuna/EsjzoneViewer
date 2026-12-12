@@ -117,7 +117,11 @@ interface LocalReadingActivityDao {
     fun deleteById(activityId: String)
 
     @Query("DELETE FROM local_reading_history WHERE activity_id IN (:activityIds)")
-    fun deleteByIds(activityIds: List<String>): Int
+    fun deleteBatch(activityIds: List<String>): Int
+
+    @Transaction
+    fun deleteByIds(activityIds: List<String>): Int =
+        activityIds.chunked(900).sumOf { deleteBatch(it) }
 
     @Query("DELETE FROM local_reading_history")
     fun deleteAll()

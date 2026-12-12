@@ -59,7 +59,7 @@
 
 - **简洁高密**：禁止为含义明确的设置项添加描述、副标题、helper text 或解释小字；仅功能存在歧义或需警告时允许辅助说明，优先通过布局、控件和命名自解释。
 - **多语言与简繁**：同步维护全部三份 `strings.xml` 且键名完全一致：`app/src/main/res/values/strings.xml`（默认简体中文）、`values-zh-rCN/strings.xml`（简体中文）、`values-en/strings.xml`（英文）。面向用户的 Compose 文本优先使用 `ui/designsystem/` 的 `GlobalText`（常 `as Text`）与 `globalStringResource`，确保全局简繁转换生效；页面保持加载、成功、错误和空态完整。
-- **正文与内容约束**：阅读器外只读正文用 `SelectableProse` 仅包裹文字本身，不得包裹可点击或可长按的行（见 [docs/text-selection.md](docs/text-selection.md)）；涉及成人内容的列表/分类/历史/主页须遵守 `SettingsRepository.adult`（隐藏时不得将未知分类当作非成人）；修改 `Component`、`ui/reader/` 或 `ChapterPage` 时勿破坏正文样式、注音、划线锚点与远程图片。
+- **正文与内容约束**：阅读器外只读正文用 `SelectableProse` 仅包裹文字本身，不得包裹可点击或可长按的行（见 [docs/text-selection.md](docs/text-selection.md)）；涉及成人内容的列表/分类/历史/主页须遵守 `SettingsRepository.adult`（关闭时仅隐藏明确标记为成人的作品，未知分类正常展示）；修改 `Component`、`ui/reader/` 或 `ChapterPage` 时勿破坏正文样式、注音、划线锚点与远程图片。
 - **状态管理**：禁止在 Compose 重组中做 I/O 或重计算；页面状态使用 Navigation 3 entry 作用域的 `AppStateViewModel` 与协程。
 
 ## 提交、PR 与代码审查规范

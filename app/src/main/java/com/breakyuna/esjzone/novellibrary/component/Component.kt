@@ -430,7 +430,8 @@ open class TextComponent(val text: String) : Component {
         textMeasurer: TextMeasurer,
         localTextStyle: androidx.compose.ui.text.TextStyle,
         localDensity: Density,
-        textTransform: (String) -> String = { it }
+        textTransform: (String) -> String = { it },
+        inlineId: String = "ruby"
     ): Pair<AnnotatedString, Map<String, InlineTextContent>> {
         val inlineContent = mutableMapOf<String, InlineTextContent>()
         // val width = (text.length.toDouble() + ((text.length - 1) * 0.05) + 2).em
@@ -447,7 +448,7 @@ open class TextComponent(val text: String) : Component {
             if (inlineStyle != null) {
                 withStyle(basicSpanStyle) {
                     appendInlineContent(
-                        this@TextComponent.text,
+                        inlineId,
                         displayedText
                     )
                 }
@@ -458,7 +459,7 @@ open class TextComponent(val text: String) : Component {
                 val width = with(localDensity) { size.width.toDp().toSp() }
                 val height = with(localDensity) { size.height.toDp().toSp() }
 
-                inlineContent[this@TextComponent.text] = inlineStyle.inline(
+                inlineContent[inlineId] = inlineStyle.inline(
                     width,
                     height,
                     basicSpanStyle,
@@ -472,12 +473,13 @@ open class TextComponent(val text: String) : Component {
                 }
             }
 
-            for (extra in this@TextComponent.getExtras()) {
+            for ((index, extra) in this@TextComponent.getExtras().withIndex()) {
                 val (str, inlines) = extra.toInlineAnnotatedString(
                     textMeasurer,
                     localTextStyle,
                     localDensity,
-                    textTransform
+                    textTransform,
+                    "$inlineId.$index"
                 )
                 append(str)
                 inlineContent.putAll(inlines)

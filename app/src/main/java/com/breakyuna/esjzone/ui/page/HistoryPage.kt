@@ -9,6 +9,12 @@ import com.breakyuna.esjzone.ui.designsystem.adaptiveItems
 import com.breakyuna.esjzone.novellibrary.novel.validNovelTitle
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.lifecycle.viewModelScope
 
@@ -77,7 +83,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -217,13 +222,13 @@ object HistoryPage : AppDestination {
             ?.filter { query.isBlank() || it.novelName.contains(query, true) || it.chapterName.contains(query, true) }
             .orEmpty()
         val adultAllowed by PresentationAccess.settings.adult
-        val localRowIds = localRows.filter { historyContentVisible(adultAllowed, it.isAdult) }
+        val localRowIds = localRows.filter { historyRowIncluded(adultAllowed, it.isAdult) }
             .mapTo(linkedSetOf()) { it.activityId }
         val cloudRows = (cloudState as? HistoryPageModel.State.Result)?.historyNovels.orEmpty()
             .distinctBy { it.url.ifBlank { it.name } }.filterByHistoryQuery(query)
         val cloudRowIds = cloudRows.filter { history ->
             val detail = cloudDetailLoader.details[cloudDetailLoader.key(history)]
-            history.vid.isNotBlank() && (PresentationAccess.settings.adult.value || (detail?.adultStatusKnown == true && !detail.isAdult))
+            history.vid.isNotBlank() && historyRowIncluded(adultAllowed, detail?.isAdult)
         }.mapTo(linkedSetOf()) { it.vid }
 
         // This destination's ViewModels outlive recompositions. Start the one
@@ -356,11 +361,22 @@ object HistoryPage : AppDestination {
         ) { padding ->
             Column(Modifier.fillMaxSize().wideContentWidth().padding(top = padding.calculateTopPadding())) {
                 if (searchOpen) {
+                    val requester = remember { FocusRequester() }
+                    val focus = LocalFocusManager.current
+                    LaunchedEffect(requester) { requester.requestFocus() }
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm)
+                            .focusRequester(requester),
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                        trailingIcon = {
+                            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Filled.Close, stringResource(R.string.clear))
+                            }
+                        },
                         placeholder = { Text(stringResource(R.string.history_search_placeholder)) },
                         leadingIcon = { Icon(Icons.Filled.Search, null) }
                     )
@@ -472,7 +488,7 @@ object HistoryPage : AppDestination {
 
         if (showLocalDeleteDialog) {
             androidx.compose.material3.AlertDialog(
-                onDismissRequest = { showLocalDeleteDialog = false },
+                onDismissRequest = { if (!deletingLocal) showLocalDeleteDialog = false },
                 title = { Text(stringResource(R.string.history_local_delete_title, pendingLocalDelete.size)) },
                 text = {
                     Column {
@@ -497,7 +513,7 @@ object HistoryPage : AppDestination {
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showLocalDeleteDialog = false }) {
+                    TextButton(enabled = !deletingLocal, onClick = { showLocalDeleteDialog = false }) {
                         Text(stringResource(android.R.string.cancel))
                     }
                 }
@@ -590,6 +606,7 @@ private fun LocalHistoryContent(
                 historyRowIncluded(adultAllowed, it.isAdult) &&
                     (it.novelName.contains(query, true) || it.chapterName.contains(query, true) || query.isBlank())
             }
+            val listState = rememberLazyListState()
             if (rows.isEmpty()) {
                 EmptyState(
                     title = stringResource(if (query.isBlank()) R.string.history_local_empty else R.string.history_search_empty),
@@ -598,7 +615,6 @@ private fun LocalHistoryContent(
             } else {
                 val navPadding = LocalFloatingNavPadding.current
                 val layoutDirection = LocalLayoutDirection.current
-                val listState = rememberLazyListState()
                 PreserveAdaptiveListAnchor(listState, rows, columns, key = { it.activityId })
                 LazyColumn(
                     Modifier.fillMaxSize(),
@@ -612,21 +628,7 @@ private fun LocalHistoryContent(
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                 ) {
                     adaptiveItems(rows, columns = columns, key = { it.activityId }, contentType = { "history" }) { activity ->
-                        LaunchedEffect(activity.activityId, activity.isAdult, adultAllowed) {
-                            if (!adultAllowed && activity.isAdult == null) model.loadAdultStatus(activity)
-                        }
-                        if (!adultAllowed && activity.isAdult == null) {
-                            if (model.adultStatusFailures[activity.activityId] != null) {
-                                if (model.isRemoved(activity)) {
-                                    EmptyState(title = stringResource(R.string.novel_removed_title))
-                                } else ErrorState(
-                                    title = stringResource(R.string.history_load_failed),
-                                    message = stringResource(R.string.load_network_error),
-                                    onRetry = { model.loadAdultStatus(activity) },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            } else CloudHistoryDetailLoading()
-                        } else LocalHistoryCard(
+                        LocalHistoryCard(
                             modifier = Modifier.animateItem(),
                             activity = activity,
                             model = model,
@@ -765,16 +767,16 @@ private fun CloudHistoryContent(
             val adultAllowed by PresentationAccess.settings.adult
             val rows = state.historyNovels.distinctBy { it.url.ifBlank { it.name } }.filter {
                 val detail = detailLoader.details[detailLoader.key(it)]
-                val status = detail?.takeIf { novel -> novel.adultStatusKnown }?.isAdult
+                val status = detail?.isAdult
                 historyRowIncluded(adultAllowed, status) &&
                     (it.name.contains(query, true) || it.chapter.name.contains(query, true) || query.isBlank())
             }
+            val listState = rememberLazyListState()
             if (rows.isEmpty()) {
                 EmptyState(stringResource(if (query.isBlank()) R.string.history_cloud_empty else R.string.history_search_empty), stringResource(R.string.history_cloud_separate), Modifier.fillMaxSize())
             } else {
                 val navPadding = LocalFloatingNavPadding.current
                 val layoutDirection = LocalLayoutDirection.current
-                val listState = rememberLazyListState()
                 PreserveAdaptiveListAnchor(listState, rows, columns, key = { "cloud-history:${detailLoader.key(it)}" })
                 LazyColumn(
                     Modifier.fillMaxSize(),
@@ -790,33 +792,19 @@ private fun CloudHistoryContent(
                     adaptiveItems(rows, columns = columns, key = { "cloud-history:${detailLoader.key(it)}" }, contentType = { "history" }) { history ->
                         val key = detailLoader.key(history)
                         val detail = detailLoader.details[key]
-                        LaunchedEffect(key, adultAllowed) {
-                            detailLoader.load(history, requireAdultStatus = !adultAllowed)
-                        }
-                        if (detail == null || (!adultAllowed && !detail.adultStatusKnown)) {
-                            if (adultAllowed) {
-                                // The history itself already supplies a usable title, chapter and destination.
-                                CloudHistoryCard(
-                                    modifier = Modifier.animateItem(), history = history, coverUrl = "",
-                                    chapterIndex = null, totalChapters = 0,
-                                    editing = editing, selected = history.vid in selected,
-                                    onLongClick = { onSelect(history.vid) },
-                                    onOpen = {
-                                        if (editing) {
-                                            if (history.vid.isNotBlank()) onToggleSelected(history.vid)
-                                        } else navigator.pushIfNotCurrent(cloudHistoryDestination(history))
-                                    }
-                                )
-                            } else if (detailLoader.failures[key] != null) {
-                                if (RemovedNovels.isRemoved(history.url)) {
-                                    EmptyState(title = stringResource(R.string.novel_removed_title))
-                                } else ErrorState(
-                                    title = stringResource(R.string.history_load_failed),
-                                    message = stringResource(R.string.load_network_error),
-                                    onRetry = { detailLoader.retry(history, requireAdultStatus = !adultAllowed) },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            } else CloudHistoryDetailLoading()
+                        LaunchedEffect(key) { detailLoader.load(history) }
+                        if (detail == null) {
+                            CloudHistoryCard(
+                                modifier = Modifier.animateItem(), history = history, coverUrl = "",
+                                chapterIndex = null, totalChapters = 0,
+                                editing = editing, selected = history.vid in selected,
+                                onLongClick = { onSelect(history.vid) },
+                                onOpen = {
+                                    if (editing) {
+                                        if (history.vid.isNotBlank()) onToggleSelected(history.vid)
+                                    } else navigator.pushIfNotCurrent(cloudHistoryDestination(history))
+                                }
+                            )
                         } else if (adultAllowed || !detail.isAdult) {
                             val domain by PresentationAccess.settings.domain
                             val chapterUrl = history.chapter.url
@@ -976,16 +964,6 @@ private fun CloudHistoryLoadingState(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CloudHistoryDetailLoading() {
-    Box(
-        modifier = Modifier.fillMaxWidth().height(132.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        CircularProgressIndicator()
-    }
-}
-
-@Composable
 private fun HistoryListSkeleton(modifier: Modifier = Modifier) {
     val navPadding = LocalFloatingNavPadding.current
     val layoutDirection = LocalLayoutDirection.current
@@ -1070,60 +1048,6 @@ class LocalHistoryPageModel(private val authorization: Authorization) : AppState
     private var observeJob: Job? = null
     private val coverPermits = Semaphore(2)
     private val detailCovers = mutableMapOf<String, Pair<Long, CoverSource>>()
-    val adultStatusFailures = mutableStateMapOf<String, LoadFailureKind>()
-    private val adultStatusJobs = mutableMapOf<String, Job>()
-
-    fun isRemoved(activity: LocalReadingActivity): Boolean = RemovedNovels.isRemoved(coverLookupUrl(activity))
-
-    fun loadAdultStatus(activity: LocalReadingActivity) {
-        val target = coverLookupUrl(activity)
-        if (adultStatusJobs[activity.activityId]?.isActive == true) return
-        adultStatusFailures.remove(activity.activityId)
-        adultStatusJobs[activity.activityId] = viewModelScope.launch {
-            try {
-                coverPermits.withPermit {
-                    val status = withContext(Dispatchers.IO) {
-                        require(target.isNotBlank())
-                        try {
-                            PresentationAccess.downloads.manifest(target)
-                                ?.takeIf { it.adultStatusKnown }?.isAdult
-                        } catch (error: CancellationException) {
-                            throw error
-                        } catch (_: Exception) {
-                            null // An unavailable download directory must not prevent detail verification.
-                        }
-                    } ?: run {
-                        if (RemovedNovels.isRemoved(target)) {
-                            adultStatusFailures[activity.activityId] = LoadFailureKind.CLIENT
-                            return@withPermit
-                        }
-                        cancellablePageRequest {
-                            val detail = PresentationAccess.client.getNovelDetail(
-                                authorization, FavoriteNovel(activity.novelName, target)
-                            )
-                            check(detail.adultStatusKnown)
-                            detail.isAdult
-                        }
-                    }
-                    withContext(Dispatchers.IO) {
-                        PresentationAccess.database.localReadingActivityDao()
-                            .updateAdultStatus(activity.novelId, activity.novelUrl, status)
-                    }
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                adultStatusFailures[activity.activityId] = error.loadFailureKind()
-                if (error.isNovelRemoved()) {
-                    AppLogger.i("LocalHistoryPageModel", "Skipped content classification for removed novel")
-                } else {
-                    AppLogger.w("LocalHistoryPageModel", "Unable to verify history content classification", error)
-                }
-            } finally {
-                adultStatusJobs.remove(activity.activityId)
-            }
-        }
-    }
 
     fun observe() {
         if (observeStarted) return

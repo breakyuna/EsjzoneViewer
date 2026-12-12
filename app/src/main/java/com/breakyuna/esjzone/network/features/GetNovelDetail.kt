@@ -3,6 +3,7 @@ package com.breakyuna.esjzone.network.features
 import com.breakyuna.esjzone.network.Authorization
 import com.breakyuna.esjzone.network.EsjzoneClient
 import com.breakyuna.esjzone.network.EsjzoneUrls
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.breakyuna.esjzone.network.HtmlSelector
 import com.breakyuna.esjzone.network.JsoupHtmlSelector
 import com.breakyuna.esjzone.network.PageCacheTtl
@@ -138,8 +139,9 @@ private fun parseNovelDetail(novel: Novel, responseBody: String, targetUrl: Stri
             EsjzoneUrls.resolve(href, targetUrl).takeIf { it.isNotBlank() }
         }
     val sourceUrl = sourceLinks.firstOrNull { href ->
-        !href.contains("esjzone", ignoreCase = true)
-    } ?: sourceLinks.firstOrNull()
+        val host = href.toHttpUrlOrNull()?.host
+        host != null && host != targetUrl.toHttpUrlOrNull()?.host && !EsjzoneUrls.isEsjHost(host)
+    }
 
     val updatedAt = extractUpdatedAt(detailInfo ?: document)
 

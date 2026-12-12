@@ -3,6 +3,7 @@ package com.breakyuna.esjzone
 import com.breakyuna.esjzone.ui.reader.ReaderDragAxis
 import com.breakyuna.esjzone.ui.reader.ReaderTool
 import com.breakyuna.esjzone.ui.reader.readerDragAxis
+import com.breakyuna.esjzone.ui.reader.readerSidePanelCanStartAt
 import com.breakyuna.esjzone.ui.reader.readerSidePanelShouldOpen
 import com.breakyuna.esjzone.ui.reader.readerSwipeDirection
 import org.junit.Assert.*
@@ -29,6 +30,17 @@ class ReaderToolbarGestureTest {
         assertFalse(readerSidePanelShouldOpen(0.7f, true, -48f, -1000f))
         assertTrue(readerSidePanelShouldOpen(0.7f, true, -48f, 0f))
         assertFalse(readerSidePanelShouldOpen(0f, false, -48f, 1000f))
+    }
+
+    @Test fun sidePanelDragExclusionProtectsTopAndBottomToolbarBands() {
+        assertTrue(readerSidePanelCanStartAt(startY = 0f, containerHeight = 1000, topExclusionPx = 0, bottomExclusionPx = 0))
+        assertTrue(readerSidePanelCanStartAt(startY = 500f, containerHeight = 1000, topExclusionPx = 120, bottomExclusionPx = 220))
+        assertTrue(readerSidePanelCanStartAt(startY = 120f, containerHeight = 1000, topExclusionPx = 120, bottomExclusionPx = 220))
+        assertTrue(readerSidePanelCanStartAt(startY = 780f, containerHeight = 1000, topExclusionPx = 120, bottomExclusionPx = 220))
+        assertFalse(readerSidePanelCanStartAt(startY = 119f, containerHeight = 1000, topExclusionPx = 120, bottomExclusionPx = 220))
+        assertFalse(readerSidePanelCanStartAt(startY = 781f, containerHeight = 1000, topExclusionPx = 120, bottomExclusionPx = 220))
+        assertFalse(readerSidePanelCanStartAt(startY = 150f, containerHeight = 300, topExclusionPx = 150, bottomExclusionPx = 150))
+        assertFalse(readerSidePanelCanStartAt(startY = 100f, containerHeight = 0, topExclusionPx = 0, bottomExclusionPx = 0))
     }
 
     @Test fun toolbarRestoresOrderIgnoresRemovedToolsAndAllowsEmptySelection() {

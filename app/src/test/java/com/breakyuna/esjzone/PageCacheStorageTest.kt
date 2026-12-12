@@ -11,6 +11,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PageCacheStorageTest {
+    @Test fun readingSourceAfterColdStructuredHitKeepsReferenceUntilReplacement() {
+        val directory = Files.createTempDirectory("cold-structured-").toFile()
+        PageCache.initializeDirectory(directory)
+        try {
+            assertTrue(PageCache.write("source", "body"))
+            assertNotNull(PageCache.writeDerived("source", "body", "parsed"))
+            PageCache.initializeDirectory(directory)
+            val entry = requireNotNull(PageCache.readEntry(PageCache.structuredKey("source"), sourceKey = "source"))
+            assertEquals(entry.reference, PageCache.readEntry("source")?.reference)
+            assertTrue(PageCache.isCurrentReference(entry.reference))
+            assertTrue(PageCache.write("source", "new"))
+            assertFalse(PageCache.isCurrentReference(entry.reference))
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun derivedWriteInheritsSourceAgeAndRejectsOldOrMissingBodies() {
         val directory = Files.createTempDirectory("derived-age-").toFile()
         PageCache.initializeDirectory(directory)

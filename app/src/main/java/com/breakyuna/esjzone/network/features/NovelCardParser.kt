@@ -9,7 +9,7 @@ import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 
-private val cardNumberRegex = Regex("(?<![0-9])[0-9][0-9,\\u00a0 ]*(?![0-9])")
+private val cardNumberRegex = Regex("""[0-9]{1,3}(?:[,\u00a0 ][0-9]{3})+(?![0-9])|[0-9]+""")
 
 /**
  * Parses a number displayed by a card statistic while preserving the old

@@ -294,12 +294,14 @@ object BookshelfRepository {
         novel: Novel,
         author: String = "",
         coverUrl: String = "",
-        isAdult: Boolean = false
-    ) {
+        isAdult: Boolean = false,
+        canInsert: () -> Boolean
+    ): Unit = intentMutex.withLock {
         val dao = requireDao()
         val scope = scopeFor(authorization)
         val key = keyFor(novel.url)
         val existing = dao.find(scope, key)
+        if (existing == null && !canInsert()) return@withLock
         val crossScope = if (coverUrl.isBlank() || author.isBlank()) {
             dao.findAnyWithCover(key)
         } else null
@@ -520,6 +522,7 @@ object BookshelfRepository {
         val scope = scopeFor(authorization)
         if (manualRetry) {
             dao.resetFailedIntents(scope)
+            metadataAttempts.keys.removeIf { it.startsWith("$scope:") }
         }
         val remote = try {
             // A complete, successfully parsed snapshot is required before any

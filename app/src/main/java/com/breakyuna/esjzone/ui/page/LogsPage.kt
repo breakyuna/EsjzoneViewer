@@ -2,6 +2,13 @@ package com.breakyuna.esjzone.ui.page
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.content.FileProvider
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.content.Context
 import android.content.Intent
 import com.breakyuna.esjzone.ui.designsystem.GlobalToast as Toast
@@ -87,7 +94,8 @@ object LogsPage : AppDestination {
     @Composable
     override fun Content(navigator: AppNavigator) {
         val context = LocalContext.current
-        val copiedToast = stringResource(R.string.logs_copied_toast)
+        val scope = rememberCoroutineScope()
+        val failed = stringResource(R.string.logs_export_failed)
         val clearedToast = stringResource(R.string.logs_cleared_toast)
         val shareLabel = stringResource(R.string.logs_share)
         val logs by AppLogger.logsFlow.collectAsStateWithLifecycle()
@@ -111,14 +119,41 @@ object LogsPage : AppDestination {
                     navigationIcon = { BackIconButton { navigator.pop() } },
                     actions = {
                         if (crashReport != null) IconButton(onClick = { crashDialog = true }) { Icon(Icons.Filled.BugReport, stringResource(R.string.logs_crash_report_btn), tint = logCrashErrorColor()) }
-                        IconButton(onClick = { copyText(context, AppLogger.exportLogsText()); Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show() }) { Icon(Icons.Filled.ContentCopy, stringResource(R.string.logs_copy_all)) }
                         IconButton(onClick = {
-                            val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, AppLogger.exportLogsText()); putExtra(Intent.EXTRA_SUBJECT, "Esjzone System Logs") }
-                            val chooser = Intent.createChooser(intent, shareLabel).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            scope.launch {
+                                val text = withContext(Dispatchers.Default) { AppLogger.exportLogsText() }
+                                copyText(context, text, preferEnd = true)
                             }
-                            context.startActivity(chooser)
-                        }) { Icon(Icons.Filled.Share, stringResource(R.string.logs_share)) }
+                        }) { Icon(Icons.Filled.ContentCopy, stringResource(R.string.logs_copy_all)) }
+                        IconButton(onClick = {
+                            scope.launch {
+                                try {
+                                    val uri = withContext(Dispatchers.IO) {
+                                        val directory = File(context.cacheDir, "shared_logs")
+                                        check(directory.isDirectory || directory.mkdirs())
+                                        val expiry = System.currentTimeMillis() - 86_400_000L
+                                        directory.listFiles()?.filter { it.lastModified() < expiry }?.forEach { it.delete() }
+                                        val file = File.createTempFile("esjzone-", ".txt", directory)
+                                        file.writeText(AppLogger.exportLogsText())
+                                        FileProvider.getUriForFile(context, "${context.packageName}.log-share", file)
+                                    }
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        clipData = ClipData.newRawUri(shareLabel, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    val chooser = Intent.createChooser(intent, shareLabel).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(chooser)
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }) { Icon(Icons.Filled.Share, shareLabel) }
                         IconButton(onClick = { clearDialog = true }) { Icon(Icons.Filled.Delete, stringResource(R.string.logs_clear)) }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -177,7 +212,7 @@ object LogsPage : AppDestination {
             onDismissRequest = { crashDialog = false },
             title = { Text(stringResource(R.string.logs_last_crash_title)) },
             text = { Text(crashReport.orEmpty(), fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) },
-            confirmButton = { TextButton(onClick = { copyText(context, crashReport.orEmpty()); Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show() }) { Text(stringResource(R.string.logs_copy_report)) } },
+            confirmButton = { TextButton(onClick = { copyText(context, crashReport.orEmpty()) }) { Text(stringResource(R.string.logs_copy_report)) } },
             dismissButton = { TextButton(onClick = { crashDialog = false }) { Text(stringResource(android.R.string.ok)) } }
         )
     }
@@ -192,7 +227,6 @@ private fun LogFilter(level: LogLevel?, label: String, count: Int, selected: Boo
 
 @Composable
 private fun LogItem(entry: LogEntry, context: Context) {
-    val copiedToast = stringResource(R.string.logs_copied_toast)
     var expanded by remember { mutableStateOf(false) }
     val label = when (entry.level) {
         LogLevel.CRASH -> stringResource(R.string.logs_filter_crash)
@@ -221,7 +255,7 @@ private fun LogItem(entry: LogEntry, context: Context) {
                         Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
                         Text(if (expanded) stringResource(R.string.logs_hide_stacktrace) else stringResource(R.string.logs_show_stacktrace))
                     }
-                    IconButton(onClick = { copyText(context, stack); Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show() }) { Icon(Icons.Filled.ContentCopy, stringResource(R.string.logs_copy_stacktrace)) }
+                    IconButton(onClick = { copyText(context, stack) }) { Icon(Icons.Filled.ContentCopy, stringResource(R.string.logs_copy_stacktrace)) }
                 }
                 AnimatedVisibility(expanded) {
                     Surface(shape = AppShapes.compact, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
@@ -245,7 +279,15 @@ private fun logWarnColor(): Color {
     return if (dark) Color(0xFFFFA726) else Color(0xFF7A4800)
 }
 
-private fun copyText(context: Context, text: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText("Esjzone Logs", text))
+private fun copyText(context: Context, text: String, preferEnd: Boolean = false) {
+    val limit = 128 * 1024
+    val clip = if (preferEnd) text.takeLast(limit) else text.take(limit)
+    val message = try {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Esjzone Logs", clip))
+        if (text.length > limit) R.string.logs_copy_truncated else R.string.logs_copied_toast
+    } catch (_: RuntimeException) {
+        R.string.logs_export_failed
+    }
+    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }

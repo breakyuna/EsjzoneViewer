@@ -154,8 +154,6 @@ internal fun ReleaseUpdateDialog() {
                 release.apk != null -> TextButton(onClick = {
                     autoInstallRequested = false
                     installError = null
-                    // Keep the release available while the notification permission result is pending.
-                    ReleaseUpdateChecker.hideDialog()
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                         notificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)

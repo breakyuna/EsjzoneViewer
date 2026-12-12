@@ -219,7 +219,6 @@ class NovelListPage(
         }
 
         LaunchedEffect(Unit) {
-            if (initializedAdultOnly) settings.setNovelListAdultOnly(true)
             model.getRequester()
         }
         LaunchedEffect(rememberedGridView) {
@@ -248,9 +247,7 @@ private fun NovelListResult(
     modifier: Modifier
 ) {
     val scope = rememberCoroutineScope()
-    val items = remember(result.requester) {
-        mutableStateListOf<CoveredNovel>().apply { addAll(result.firstPage) }
-    }
+    val items = result.items
     val visibleItems by remember(items, adult, adultOnly) {
         derivedStateOf {
             items.asSequence()
@@ -259,7 +256,7 @@ private fun NovelListResult(
                 .toList()
         }
     }
-    var page by remember(result.requester) { mutableIntStateOf(2) }
+    val page = result.nextPage
     var loading by remember(result.requester) { mutableStateOf(false) }
     var pageFailure by remember(result.requester) { mutableStateOf<LoadFailureKind?>(null) }
     val maxPage = result.requester.pages()
@@ -283,7 +280,7 @@ private fun NovelListResult(
                 }
                 val existing = items.mapTo(mutableSetOf()) { novelKey(it) }
                 loaded.forEach { novel -> if (existing.add(novelKey(novel))) items.add(novel) }
-                page = targetPage + 1
+                result.nextPage = targetPage + 1
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -366,7 +363,7 @@ private fun NovelListResult(
                             )
                         }
                     }
-                    if (visibleItems.isEmpty()) {
+                    if (visibleItems.isEmpty() && page > maxPage && !loading && !model.isRefreshing) {
                         item(key = "novel-list-empty", contentType = "empty") {
                             com.breakyuna.esjzone.ui.discovery.DiscoveryEmptyState(
                                 title = stringResource(R.string.search_no_results),
@@ -575,7 +572,10 @@ class NovelListPageModel(
         data class Result(
             val requester: PageableRequester<CoveredNovel>,
             val firstPage: List<CoveredNovel>
-        ) : State()
+        ) : State() {
+            val items = mutableStateListOf<CoveredNovel>().apply { addAll(firstPage) }
+            var nextPage by mutableIntStateOf(2)
+        }
     }
 
     fun updateFilters(newNovelType: Int, newSortType: Int) {

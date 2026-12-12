@@ -55,6 +55,21 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class LocalBackupInstrumentedTest {
+    @Test fun migratingDuplicateShelfEntriesPreservesActiveRemovalIntent() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, GeneralDatabase::class.java).build()
+        try {
+            val dao = db.bookshelfDao()
+            val legacy = BookshelfEntry("old", "book", url = "/detail/1.html", title = "Book")
+            val active = legacy.copy(scope = "current", visible = false, syncState = BookshelfSyncState.PENDING_REMOVE)
+            dao.upsertAll(listOf(legacy, active, legacy.copy(bookKey = "other")))
+            assertEquals(1, dao.migrateScope("old", "current"))
+            assertEquals(0, dao.count("old"))
+            assertEquals(active, dao.find("current", "book"))
+            assertEquals(0, dao.migrateScope("old", "current"))
+        } finally { db.close() }
+    }
+
     @Test fun databaseCategoriesRoundTripWithSelectiveReplacementHistoryAnchorAndBookshelfMerge() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val source = Room.inMemoryDatabaseBuilder(context, GeneralDatabase::class.java).build()

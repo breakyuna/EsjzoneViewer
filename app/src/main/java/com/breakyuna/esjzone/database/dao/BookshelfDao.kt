@@ -117,7 +117,20 @@ interface BookshelfDao {
     suspend fun count(scope: String): Int
 
     @Query("UPDATE OR IGNORE bookshelf SET scope = :newScope WHERE scope = :oldScope")
-    suspend fun migrateScope(oldScope: String, newScope: String): Int
+    suspend fun moveLegacyRows(oldScope: String, newScope: String): Int
+
+    @Query("DELETE FROM bookshelf WHERE scope = :oldScope AND book_key IN " +
+        "(SELECT book_key FROM bookshelf WHERE scope = :newScope)")
+    suspend fun removeMigratedDuplicates(oldScope: String, newScope: String)
+
+    @Transaction
+    suspend fun migrateScope(oldScope: String, newScope: String): Int {
+        if (oldScope == newScope) return 0
+        val moved = moveLegacyRows(oldScope, newScope)
+        // Existing entries in the active account retain their local intent.
+        removeMigratedDuplicates(oldScope, newScope)
+        return moved
+    }
 
     @Query(
         "UPDATE bookshelf SET title = CASE WHEN :title != '' AND :title != novel_id AND :title != url AND :title != book_key AND (TRIM(title) = '' OR title = novel_id OR title = url OR title = book_key) THEN :title ELSE title END, " +

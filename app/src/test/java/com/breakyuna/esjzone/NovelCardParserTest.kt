@@ -15,6 +15,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NovelCardParserTest {
+    @Test fun adjacentCountsOnlyJoinAtThousandsSeparators() {
+        assertEquals(12, com.breakyuna.esjzone.network.features.parseCardCount("12 34"))
+        assertEquals(1234567, com.breakyuna.esjzone.network.features.parseCardCount("1 234 567"))
+        assertEquals(1234, com.breakyuna.esjzone.network.features.parseCardCount("1\u00a0234"))
+    }
+
     @Test
     fun parsesSharedFieldsAndCountTextWithoutChangingR18Override() {
         val card = Jsoup.parse(

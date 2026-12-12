@@ -18,7 +18,11 @@ interface BookshelfGroupDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun assign(member: BookshelfGroupMember)
     @Query("DELETE FROM bookshelf_group_members WHERE scope = :scope AND bookKey IN (:keys)")
-    suspend fun ungroup(scope: String, keys: List<String>)
+    suspend fun ungroupBatch(scope: String, keys: List<String>)
+    @Transaction
+    suspend fun ungroup(scope: String, keys: List<String>) {
+        keys.chunked(900).forEach { ungroupBatch(scope, it) }
+    }
     @Query("DELETE FROM bookshelf_groups WHERE scope = :scope AND name = :name")
     suspend fun deleteGroup(scope: String, name: String)
     @Query("DELETE FROM bookshelf_group_members WHERE scope = :scope AND groupName = :name")

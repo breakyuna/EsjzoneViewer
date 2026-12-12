@@ -105,20 +105,30 @@ object ReaderNameReplace {
         null
     }
 
-    private fun edits(text: String, settings: ReaderNameReplaceSettings): List<Edit>? {
-        if (!isActive(settings) || text.isEmpty() || text.length > MAX_INPUT) return null
-        var work = 0L
-        val candidates = settings.rules.take(MAX_RULES).filter { applicable(it, settings) }
+    private data class CompiledRule(val rule: ReaderNameReplaceRule, val pattern: com.google.re2j.Pattern)
+
+    @Volatile private var lastRules: Pair<ReaderNameReplaceSettings, List<CompiledRule>>? = null
+
+    private fun compiledRules(settings: ReaderNameReplaceSettings): List<CompiledRule> {
+        lastRules?.takeIf { it.first == settings }?.let { return it.second }
+        val rules = settings.rules.take(MAX_RULES).filter { applicable(it, settings) }
             .sortedByDescending { it.source.length }.mapNotNull { rule ->
                 runCatching {
                     val pattern = com.google.re2j.Pattern.compile(
                         if (rule.regex) rule.source else com.google.re2j.Pattern.quote(rule.source))
-                    if (pattern.programSize() > 512) return@runCatching null
-                    work += pattern.programSize().toLong() * text.length
-                    Candidate(rule, pattern.matcher(text))
+                    if (pattern.programSize() <= 512) CompiledRule(rule, pattern) else null
                 }.getOrNull()
             }
+        lastRules = settings to rules
+        return rules
+    }
+
+    private fun edits(text: String, settings: ReaderNameReplaceSettings): List<Edit>? {
+        if (!settings.enabled || text.isEmpty() || text.length > MAX_INPUT) return null
+        val rules = compiledRules(settings)
+        val work = rules.sumOf { it.pattern.programSize().toLong() * text.length }
         if (work > MAX_WORK) return null
+        val candidates = rules.map { Candidate(it.rule, it.pattern.matcher(text)) }
         val result = ArrayList<Edit>()
         var index = 0
         var outputLength = text.length.toLong()
@@ -144,42 +154,43 @@ object ReaderNameReplace {
         return result
     }
 
-    private fun scan(text: String, edits: List<Edit>, append: (Int, Int, String) -> Unit) {
-        var index = 0
-        for (edit in edits) {
-            while (index < edit.start) {
-                append(index, index + 1, text.substring(index, index + 1))
-                index++
-            }
-            append(edit.start, edit.end, edit.target)
-            index = edit.end
-        }
-        while (index < text.length) {
-            append(index, index + 1, text.substring(index, index + 1))
-            index++
-        }
-    }
-
     fun apply(text: String, settings: ReaderNameReplaceSettings): String {
         val edits = edits(text, settings)?.takeIf { it.isNotEmpty() } ?: return text
-        return buildString(text.length) { scan(text, edits) { _, _, target -> append(target) } }
+        return buildString(text.length) {
+            var index = 0
+            for (edit in edits) {
+                append(text, index, edit.start)
+                append(edit.target)
+                index = edit.end
+            }
+            append(text, index, text.length)
+        }
     }
 
     fun mapping(offsets: ReaderTextOffsets, settings: ReaderNameReplaceSettings): ReaderTextOffsets {
         val edits = edits(offsets.text, settings)?.takeIf { it.isNotEmpty() } ?: return offsets
-        val starts = ArrayList<Int>()
-        val ends = ArrayList<Int>()
-        val text = buildString(offsets.text.length) {
-            scan(offsets.text, edits) { start, end, target ->
-                append(target)
-                repeat(target.length) {
-                    val sourceStart = offsets.sourceStarts.getOrElse(start) { offsets.sourceLength }
-                    starts.add(sourceStart)
-                    ends.add(if (end > start) offsets.sourceEnds[end - 1] else sourceStart)
-                }
+        val size = offsets.text.length + edits.sumOf { it.target.length - (it.end - it.start) }
+        val starts = IntArray(size)
+        val ends = IntArray(size)
+        val text = buildString(size) {
+            var index = 0
+            fun copyUnchanged(end: Int) {
+                offsets.sourceStarts.copyInto(starts, length, index, end)
+                offsets.sourceEnds.copyInto(ends, length, index, end)
+                append(offsets.text, index, end)
             }
+            for (edit in edits) {
+                copyUnchanged(edit.start)
+                val start = offsets.sourceStarts.getOrElse(edit.start) { offsets.sourceLength }
+                val end = if (edit.end > edit.start) offsets.sourceEnds[edit.end - 1] else start
+                starts.fill(start, length, length + edit.target.length)
+                ends.fill(end, length, length + edit.target.length)
+                append(edit.target)
+                index = edit.end
+            }
+            copyUnchanged(offsets.text.length)
         }
-        return ReaderTextOffsets(text, starts.toIntArray(), ends.toIntArray(), offsets.sourceLength)
+        return ReaderTextOffsets(text, starts, ends, offsets.sourceLength)
     }
 
     fun blockMapping(

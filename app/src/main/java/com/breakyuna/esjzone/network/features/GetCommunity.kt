@@ -128,7 +128,7 @@ internal fun EsjzoneClient.getCachedCommentPageSnapshot(
     authorization: Authorization,
     pageUrl: String
 ): CommentPageSnapshot? {
-    val targetUrl = EsjzoneUrls.resolve(pageUrl).substringBefore('#')
+    val targetUrl = EsjzoneUrls.resolve(pageUrl, EsjzoneUrls.baseForSession(authorization)).substringBefore('#')
     val cacheKey = pageCacheKey(authorization, targetUrl)
     val html = PageCache.readStale(cacheKey) ?: return null
     if (!PageResponsePolicy.validate(200, html, targetUrl, kind = PageKind.COMMUNITY).trusted) return null
@@ -142,7 +142,7 @@ fun EsjzoneClient.getCommentPageSnapshot(
     pageUrl: String,
     forceRefresh: Boolean = false
 ): CommentPageSnapshot {
-    val targetUrl = EsjzoneUrls.resolve(pageUrl).substringBefore('#')
+    val targetUrl = EsjzoneUrls.resolve(pageUrl, EsjzoneUrls.baseForSession(authorization)).substringBefore('#')
     AppLogger.i("GetCommunity", "Fetching comments at $targetUrl")
     val document = Jsoup.parse(
         getPage(
@@ -178,7 +178,7 @@ internal fun EsjzoneClient.submitForumComment(
     val submittedContent = content.trim()
     require(submittedContent.isNotEmpty()) { "Comment content cannot be empty" }
 
-    val targetUrl = EsjzoneUrls.resolve(pageUrl).substringBefore('#')
+    val targetUrl = EsjzoneUrls.resolve(pageUrl, EsjzoneUrls.baseForSession(authorization)).substringBefore('#')
     val prepared = preparedForum?.takeIf {
         it.targetUrl == targetUrl &&
             System.nanoTime() - it.fetchedAtNanos in 0..TimeUnit.MINUTES.toNanos(2)
@@ -232,14 +232,14 @@ internal fun EsjzoneClient.submitForumComment(
             bodyBuilder.add("reply", tokenValue)
         }
         val request = Request.Builder()
-            .url(EsjzoneUrls.resolve("/inc/forum_reply.php"))
+            .url(EsjzoneUrls.resolve("/inc/forum_reply.php", EsjzoneUrls.baseForSession(authorization)))
             .post(bodyBuilder.build())
             .headers(
                 Headers.Builder()
                     .addAll(headers)
                     .set("authorization", token)
                     .set("X-Requested-With", "XMLHttpRequest")
-                    .set("Origin", EsjzoneUrls.Base)
+                    .set("Origin", EsjzoneUrls.baseForSession(authorization))
                     .set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
                     .build()
             )
@@ -487,17 +487,18 @@ fun EsjzoneClient.getForumCategories(
     authorization: Authorization,
     forceRefresh: Boolean = false
 ): List<ForumCategory> {
+    val forumUrl = EsjzoneUrls.resolve("${EsjzoneUrls.Forum}/", EsjzoneUrls.baseForSession(authorization))
     AppLogger.i("GetCommunity", "Fetching forum categories")
     val document = Jsoup.parse(
         getPage(
             authorization,
-            "${EsjzoneUrls.Forum}/",
+            forumUrl,
             PageCacheTtl.COMMUNITY,
             forceRefresh = forceRefresh,
             pageKind = PageKind.FORUM,
             allowStaleOnError = !forceRefresh
         ),
-        "${EsjzoneUrls.Forum}/"
+        forumUrl
     )
 
     return parseForumCategories(document)
@@ -542,7 +543,7 @@ fun EsjzoneClient.getForumThreads(
     category: ForumCategory,
     forceRefresh: Boolean = false
 ): List<ForumThread> {
-    val targetUrl = EsjzoneUrls.resolve(category.url)
+    val targetUrl = EsjzoneUrls.resolve(category.url, EsjzoneUrls.baseForSession(authorization))
     AppLogger.i("GetCommunity", "Fetching forum category ${category.id} at $targetUrl")
     val document = Jsoup.parse(
         getPage(
@@ -606,7 +607,7 @@ fun EsjzoneClient.getForumBoard(
     authorization: Authorization,
     thread: ForumThread
 ): ForumBoardResult {
-    val targetUrl = EsjzoneUrls.resolve(thread.url)
+    val targetUrl = EsjzoneUrls.resolve(thread.url, EsjzoneUrls.baseForSession(authorization))
     AppLogger.i("GetCommunity", "Fetching forum board ${thread.id} at $targetUrl")
     val document = Jsoup.parse(
         // Refresh the board shell so the data-url and current table metadata
@@ -653,7 +654,7 @@ fun EsjzoneClient.getForumBoard(
     if (dataUrl.isBlank()) {
         throw ForumBoardDataException("Forum topic table has no data endpoint")
     }
-    val endpoint = appendForumTableParams(EsjzoneUrls.resolve(dataUrl))
+    val endpoint = appendForumTableParams(EsjzoneUrls.resolve(dataUrl, EsjzoneUrls.baseForSession(authorization)))
     var authToken = requireForumAuthToken(requestAuthToken(authorization, targetUrl))
     var body = getForumTableData(authorization, endpoint, targetUrl, authToken)
     if (forumApplicationStatus(body) == 301) {
@@ -719,7 +720,7 @@ fun EsjzoneClient.getForumPost(
     topic: ForumTopic,
     forceRefresh: Boolean = false
 ): ForumPost {
-    val targetUrl = EsjzoneUrls.resolve(topic.url).substringBefore('#')
+    val targetUrl = EsjzoneUrls.resolve(topic.url, EsjzoneUrls.baseForSession(authorization)).substringBefore('#')
     AppLogger.i("GetCommunity", "Fetching forum topic ${topic.id} at $targetUrl")
     val document = Jsoup.parse(
         getPage(

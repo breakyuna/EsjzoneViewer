@@ -44,7 +44,7 @@ class ReaderContentPositionTest {
         val key = chapterIdentity(entry.chapter)
         return ReaderPaginationSnapshot(layout + listOf(listOf(entry)), layout,
             mapOf(entry to listOf(page)),
-            listOf(ReaderDisplayItem("$key|page:0", key, entry, 0, 1, emptyList(), page)))
+            listOf(ReaderDisplayItem("$key|page:0", key, entry, 0, 1, emptyList(), page)), emptyMap())
     }
 
     @Test

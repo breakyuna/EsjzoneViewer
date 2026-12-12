@@ -284,7 +284,7 @@ fun AppSideSheet(
             .fillMaxSize()
             .zIndex(10f)
     ) {
-        BackHandler(onBack = onDismissRequest)
+        BackHandler(enabled = visible, onBack = onDismissRequest)
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier

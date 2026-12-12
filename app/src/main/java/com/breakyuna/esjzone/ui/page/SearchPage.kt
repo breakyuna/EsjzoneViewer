@@ -226,7 +226,7 @@ fun DiscoverySearchResults(
                     }
                 }
                 val visible = model.visibleItems
-                if (visible.isEmpty()) {
+                if (visible.isEmpty() && model.currentPage > snapshot.requester.pages() && !model.loadingMore && !model.isRefreshing) {
                     item(key = "search-empty", contentType = "empty") {
                         DiscoveryEmptyState(
                             title = stringResource(R.string.search_no_results),

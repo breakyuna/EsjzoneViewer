@@ -60,6 +60,13 @@ class CategoryPage(private val category: Category) : AppDestination {
 
     @Composable
     override fun Content(navigator: AppNavigator) {
+        if (category.isAdult && !PresentationAccess.settings.adult.value) {
+            DiscoveryScaffold(title = category.name, onBack = { navigator.pop() }) { padding ->
+                DiscoveryEmptyState(title = category.name, message = stringResource(R.string.home_adult_hidden),
+                    modifier = Modifier.fillMaxSize().padding(padding))
+            }
+            return
+        }
         val columns = wideListColumns(maxWidth = 1280f)
         val authorization = LocalAuthorization.current
         val model = rememberAppViewModel { CategoryPageModel(authorization, category) }

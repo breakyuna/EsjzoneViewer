@@ -522,7 +522,7 @@ internal fun LegacyRoute.restore(): AppDestination? = when (this) {
     is LegacyRoute.DownloadedNovel -> com.breakyuna.esjzone.ui.page.DownloadedNovelPage(url)
     is LegacyRoute.Novel -> NovelPage(FavoriteNovel(name = "", url = identity))
     is LegacyRoute.Category -> CategoryPage(
-        Category(name = name, url = identity, isAdult = false)
+        Category(name = name, url = identity, isAdult = name.contains("R18", ignoreCase = true))
     )
     is LegacyRoute.NovelList -> NovelListPage(novelType, sortType, adultOnly)
     is LegacyRoute.ChapterComments -> ChapterCommentsPage("", identity)
@@ -667,7 +667,10 @@ fun AppNavigation() {
     val currentEntry = backStack.lastOrNull()
     val maintenanceAllowed = !autoResumePending && currentEntry != AppNavKey.Loading &&
         currentEntry != AppNavKey.Login && (currentEntry !is AppNavKey.Reader || readyReader == currentEntry)
-    val storageLocation by PresentationAccess.storage.location.collectAsStateWithLifecycle()
+    val selectedLocation by PresentationAccess.storage.location.collectAsStateWithLifecycle()
+    val activeLocation by PresentationAccess.storage.activeLocation.collectAsStateWithLifecycle()
+    val transfer by PresentationAccess.storage.transfer.collectAsStateWithLifecycle()
+    val storageLocation = if (transfer.running) selectedLocation else activeLocation
     val storageSetupModel = rememberAppViewModel { StorageLocationModel() }
     val storageSetupState by storageSetupModel.state.collectAsStateWithLifecycle()
     val storageSetupUpgrade by PresentationAccess.storage.setupUpgrade.collectAsStateWithLifecycle()

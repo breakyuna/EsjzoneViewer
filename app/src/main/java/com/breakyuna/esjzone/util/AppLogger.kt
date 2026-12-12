@@ -182,16 +182,17 @@ object AppLogger {
         }
     }
 
-    fun exportLogsText(): String = synchronized(stateLock) {
-        buildString {
+    fun exportLogsText(): String {
+        val entries = synchronized(stateLock) { logList.toList() }
+        return buildString {
             appendLine("=== Esjzone System Logs Export ===")
             appendLine("Export Time: ${Date()}")
             appendLine("App Version: ${BuildConfig.VERSION_NAME}-${BuildConfig.APP_VERSION}")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("Domain: ${currentDomain()}")
             appendLine("Adult Content Enabled: ${currentAdultContentEnabled()}")
-            appendLine("Total Entries: ${logList.size}")
-            logList.forEach { appendLine(it.toFormattedString()) }
+            appendLine("Total Entries: ${entries.size}")
+            entries.forEach { appendLine(it.toFormattedString()) }
         }.let(::sanitize)
     }
 

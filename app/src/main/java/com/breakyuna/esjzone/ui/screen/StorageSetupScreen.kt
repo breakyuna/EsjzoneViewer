@@ -41,6 +41,7 @@ fun StorageSetupScreen(
 ) {
     val transfer by PresentationAccess.storage.transfer.collectAsStateWithLifecycle()
     val location by PresentationAccess.storage.location.collectAsStateWithLifecycle()
+    val activeLocation by PresentationAccess.storage.activeLocation.collectAsStateWithLifecycle()
     val folderName by PresentationAccess.storage.label.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) model.select(uri, migrate = true)
@@ -106,7 +107,7 @@ fun StorageSetupScreen(
         }
         HorizontalDivider()
         Button(
-            enabled = canContinueStorageSetup(location, state),
+            enabled = canContinueStorageSetup(if (transfer.running) location else activeLocation, state),
             onClick = onContinue,
             modifier = Modifier.accountContentWidth().padding(AppSpacing.lg)
                 .heightIn(min = AppTouchTarget.minimum)

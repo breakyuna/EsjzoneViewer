@@ -54,6 +54,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -159,8 +160,17 @@ internal class UnderlinesPageModel : AppStateViewModel<UnderlinesPageModel.State
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val database = PresentationAccess.database
+                val historyMetadata = database.localReadingActivityDao().observeAll().distinctUntilChanged { old, new ->
+                    old.size == new.size && old.indices.all { index ->
+                        val a = old[index]
+                        val b = new[index]
+                        a.chapterUrl == b.chapterUrl && a.chapterName == b.chapterName &&
+                            a.novelId == b.novelId && a.novelUrl == b.novelUrl &&
+                            a.novelName == b.novelName && a.novelCoverUrl == b.novelCoverUrl
+                    }
+                }
                 combine(database.cacheDao().observeReaderUnderlines(), database.bookmarkDao().observeAll(),
-                    database.localReadingActivityDao().observeAll()) { marks, bookmarks, history ->
+                    historyMetadata) { marks, bookmarks, history ->
                     Triple(marks, bookmarks, history)
                 }.collectLatest { (cached, bookmarks, history) ->
                     var unreadable = false

@@ -113,9 +113,9 @@ class UserStorage(context: Context) {
         initialize()
         // A restored transfer may hold operationMutex for the entire copy. Known setup state
         // needs no mutation and must let LoadingScreen enter the app immediately.
-        if (mutableLocation.value.isNotBlank() || mutableSetupUpgrade.value != null) return
+        if (mutableActiveLocation.value.isNotBlank() || mutableSetupUpgrade.value != null) return
         operationMutex.withLock {
-            if (mutableLocation.value.isBlank() && mutableSetupUpgrade.value == null) {
+            if (mutableActiveLocation.value.isBlank() && mutableSetupUpgrade.value == null) {
                 store.edit { it[setupUpgradeKey] = restoredSession }
                 mutableSetupUpgrade.value = restoredSession
             }

@@ -619,7 +619,7 @@ fun DiscoveryEmptyState(
     message: String,
     modifier: Modifier = Modifier,
     onAction: (() -> Unit)? = null,
-    actionLabel: String = "重试"
+    actionLabel: String = stringResource(R.string.retry)
 ) {
     Column(
         modifier = modifier

@@ -4,6 +4,7 @@ package com.breakyuna.esjzone.ui.page
 import com.breakyuna.esjzone.ui.navigation.AppNavigator
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
@@ -47,7 +48,9 @@ import com.breakyuna.esjzone.util.copyWithCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class LocalBackupModel : AppStateViewModel<LocalBackupModel.Status>(Status()) {
     data class Status(val busy: Boolean = false, val result: Int? = null, val archives: List<StorageFile> = emptyList())
@@ -148,7 +151,15 @@ class LocalBackupModel : AppStateViewModel<LocalBackupModel.Status>(Status()) {
                     val database = PresentationAccess.database
                     val readerSettings = PresentationAccess.readerSettings
                     if (restore) LocalBackup.restore(context, document, database, scope, categories, readerSettings)
-                    else LocalBackup.export(context, document, database, scope, categories, readerSettings)
+                    else try {
+                        LocalBackup.export(context, document, database, scope, categories, readerSettings)
+                    } catch (error: Exception) {
+                        // The export destination is a new document from CreateDocument.
+                        withContext(NonCancellable) {
+                            runCatching { DocumentsContract.deleteDocument(context.contentResolver, document) }
+                        }
+                        throw error
+                    }
                 }
                 mutableState.value = state.value.copy(busy = false,
                     result = if (restore) R.string.backup_import_done else R.string.backup_done)

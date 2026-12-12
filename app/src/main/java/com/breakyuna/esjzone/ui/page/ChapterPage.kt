@@ -90,6 +90,7 @@ import com.breakyuna.esjzone.ui.reader.animateReaderPageTurn
 import com.breakyuna.esjzone.ui.reader.ReaderTool
 import com.breakyuna.esjzone.ui.reader.ReaderSidePanel
 import com.breakyuna.esjzone.ui.reader.ReaderSidePanels
+import com.breakyuna.esjzone.ui.reader.readerSidePanelCanStartAt
 import com.breakyuna.esjzone.ui.reader.rememberReaderSidePanelsState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.breakyuna.esjzone.ui.reader.ReaderBackground
@@ -508,6 +509,7 @@ class ChapterPage(
             }
         }
         var readerToolbarHeightPx by remember { mutableIntStateOf(0) }
+        var readerTopToolbarHeightPx by remember { mutableIntStateOf(0) }
 
         val lifecycleOwner = LocalLifecycleOwner.current
         var readerResumed by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
@@ -1018,9 +1020,14 @@ class ChapterPage(
         fun searchHighlights(item: ReaderDisplayItem): List<com.breakyuna.esjzone.domain.reader.ReaderHighlight> =
             searchHit?.takeIf { it.anchor.matches(item.chapterKey, item.entry.document) }?.highlights.orEmpty()
 
-        fun displayMapping(block: ReaderBlock) = convertedText?.blockMappings?.get(block)
+        val displayedMappings = if (pagedMode) paginationSnapshot?.blockMappings else convertedText?.blockMappings
+        fun displayMapping(block: ReaderBlock) = displayedMappings?.get(block)
+        val identityOffsets = remember(result?.chapters, scriptReady) {
+            java.util.IdentityHashMap<ReaderBlock, com.breakyuna.esjzone.domain.reader.ReaderTextOffsets>()
+        }
         fun textOffsets(block: ReaderBlock): com.breakyuna.esjzone.domain.reader.ReaderTextOffsets =
-            displayMapping(block) ?: block.sourceText().let { source ->
+            displayMapping(block) ?: identityOffsets.getOrPut(block) {
+                val source = block.sourceText()
                 val pendingMapping = if (scriptReady) null else readerUnindentedOffsets(source)
                 pendingMapping ?: com.breakyuna.esjzone.domain.reader.ReaderTextOffsets.identity(source)
             }
@@ -1244,7 +1251,7 @@ class ChapterPage(
         }
         LaunchedEffect(pagedMode, pagination.key, scriptReady) {
             if (!pagedMode || !scriptReady || !pagination.canMeasure) return@LaunchedEffect
-            val snapshot = pagination.measure(paginationSnapshot, readerTextTransform)
+            val snapshot = pagination.measure(paginationSnapshot, readerTextTransform, convertedText?.blockMappings.orEmpty())
             if (paginationSnapshot?.layoutKey != pagination.layoutKey &&
                 !resumePending && pendingSeekLocation == null && pendingBookmark == null && pendingUnderline == null) {
                 pendingSeekLocation = latestBookLocation?.takeIf { location ->
@@ -1722,6 +1729,10 @@ class ChapterPage(
                 else ReaderBookmarkPosition.fallbackContentPosition(entry.document, targetKey, saved.copy(chapterKey = targetKey)))
         }
 
+        LaunchedEffect(state) {
+            if (state !is ChapterPageModel.State.Result && state !is ChapterPageModel.State.Loading &&
+                state !is ChapterPageModel.State.SecurityCheck) pendingSeekLocation = null
+        }
         LaunchedEffect(pendingSeekLocation, result?.chapters, displayItems, paginationReady, scriptReady, pagedMode,
             readerBodyStartOffset, initialScrollPrimed, positionRestoreAttempt) {
             if (!initialScrollPrimed || !paginationReady || !scriptReady) return@LaunchedEffect
@@ -2101,12 +2112,25 @@ class ChapterPage(
         ) {
         ReaderSidePanels(
             state = sidePanels,
-            gesturesEnabled = !pagedMode && !showToolbar && readerInteractionEnabled && pendingScrollAnchor == null &&
+            gesturesEnabled = !pagedMode && readerInteractionEnabled && pendingScrollAnchor == null &&
                 readerSettings.scrollSideGesturesEnabled,
             commentsEnabled = commentsAvailable,
             onOpening = { panel ->
+                showToolbar = false
                 dismissProgressPreview()
                 if (panel == ReaderSidePanel.COMMENTS) sideCommentChapter = commentChapter
+            },
+            canStartDrag = { start, size ->
+                !showToolbar || (
+                    readerTopToolbarHeightPx > 0 &&
+                        readerToolbarHeightPx > 0 &&
+                        readerSidePanelCanStartAt(
+                            startY = start.y,
+                            containerHeight = size.height,
+                            topExclusionPx = readerTopToolbarHeightPx,
+                            bottomExclusionPx = readerToolbarHeightPx
+                        )
+                    )
             },
             contents = {
                 ReaderContentsContent(
@@ -2606,8 +2630,8 @@ class ChapterPage(
                     }
                     }
                     if (pagedMode && result != null) {
-                        val atPreviousBoundary = horizontalPagerState.currentPage <= 1
-                        val atNextBoundary = horizontalPagerState.currentPage >= displayItems.lastIndex - 1
+                        val atPreviousBoundary = horizontalPagerState.currentPage == 0
+                        val atNextBoundary = horizontalPagerState.currentPage == displayItems.lastIndex
                         val verificationAtBoundary = result.verificationChapter != null &&
                             ((result.verificationOffset < 0 && atPreviousBoundary) ||
                                 (result.verificationOffset > 0 && atNextBoundary))
@@ -2926,6 +2950,7 @@ class ChapterPage(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
+                    .onSizeChanged { readerTopToolbarHeightPx = it.height }
                     .zIndex(2f)
             ) {
                 Surface(

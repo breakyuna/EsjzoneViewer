@@ -18,12 +18,13 @@ fun EsjzoneClient.changeFavorites(authorization: Authorization, novel: Novel) {
 /** Executes the site's toggle; only a confirmed business success completes a shelf intent. */
 fun EsjzoneClient.toggleFavorite(authorization: Authorization, novel: Novel): Boolean {
     return runNetworkSafely("ChangeFavorite", false) {
-        val fullUrl = EsjzoneUrls.resolve(novel.url)
+        val base = EsjzoneUrls.baseForSession(authorization)
+        val fullUrl = EsjzoneUrls.resolve(novel.url, base)
         val authToken = this.requestAuthToken(authorization, fullUrl)
         if (authToken.isBlank()) return@runNetworkSafely false
         authenticatedClient(authorization).newCall(
                 Request.Builder()
-                    .url(EsjzoneUrls.Inc.MemFavorite)
+                    .url(EsjzoneUrls.resolve(EsjzoneUrls.Inc.MemFavorite, base))
                     .post(RequestBody.EMPTY)
                     .headers(this.headers)
                     .header("Accept", "application/json, text/javascript, */*; q=0.01")

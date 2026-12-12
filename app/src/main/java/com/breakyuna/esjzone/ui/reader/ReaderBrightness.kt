@@ -38,7 +38,8 @@ internal fun ReaderBrightness(window: Window?, brightness: Float) {
         onDispose { lifecycle.removeObserver(observer); restore() }
     }
     SideEffect {
-        if (window != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+        if (window != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            window.attributes.screenBrightness != brightness) {
             window.attributes = window.attributes.apply { screenBrightness = brightness }
         }
     }

@@ -8,6 +8,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BookshelfSyncRulesTest {
+    @Test fun staleFavoriteCannotRecreateARemovedLocalRow() {
+        assertTrue(BookshelfSyncRules.canSeedFavorite(remoteFavorite = true, hasLocalIntent = false))
+        assertFalse(BookshelfSyncRules.canSeedFavorite(remoteFavorite = true, hasLocalIntent = true))
+        assertFalse(BookshelfSyncRules.canSeedFavorite(remoteFavorite = false, hasLocalIntent = false))
+    }
+
     @Test fun skipsUnchangedRowsAndPreservesLocalReadAndRemoveIntent() {
         val local = BookshelfEntry("scope", "book", "42", "/detail/42.html", "书")
         val remote = FavoriteNovel("书", local.url, latestTitle = "第一章", latestUrl = "/forum/42/1.html")

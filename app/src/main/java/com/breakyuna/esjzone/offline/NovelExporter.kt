@@ -270,17 +270,22 @@ object NovelExporter {
 
     private fun writeCoverImage(zip: ZipOutputStream, candidates: Sequence<StorageFile>): String? {
         for (file in candidates) {
-            val cover = try {
-                file.inputStream().use { it.readBytes() }
-            } catch (_: IOException) {
-                continue
+            val stream = try { file.inputStream().buffered() } catch (_: IOException) { continue }
+            stream.use { input ->
+                val header = ByteArray(12)
+                try {
+                    DataInputStream(input).readFully(header)
+                } catch (_: IOException) {
+                    return@use
+                }
+                val extension = imageExtension(header) ?: return@use
+                val href = "images/cover.$extension"
+                zip.putNextEntry(ZipEntry("OEBPS/$href"))
+                zip.write(header)
+                input.copyTo(zip)
+                zip.closeEntry()
+                return href
             }
-            val extension = imageExtension(cover) ?: continue
-            val href = "images/cover.$extension"
-            zip.putNextEntry(ZipEntry("OEBPS/$href"))
-            zip.write(cover)
-            zip.closeEntry()
-            return href
         }
         return null
     }

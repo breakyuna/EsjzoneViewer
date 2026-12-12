@@ -1504,6 +1504,7 @@ object NovelDownloadStore {
             val failedErrors = ConcurrentLinkedQueue<Throwable>()
             val skippedPasswordChapters = ConcurrentLinkedQueue<DownloadedChapterRecord>()
 
+            var downloadFailure: Throwable? = null
             try {
                 coroutineScope {
                     repeat(workerCount) {
@@ -1566,6 +1567,7 @@ object NovelDownloadStore {
                                             } catch (ce2: CancellationException) {
                                                 throw ce2
                                             } catch (fallbackError: Throwable) {
+                                                if (fallbackError is StorageMigrationBusyException || fallbackError is StorageAccessException) throw fallbackError
                                                 if (fallbackError.isNovelRemoved()) novelRemoved.set(true)
                                                 else isPasswordProtected = true
                                                 lastError = fallbackError
@@ -1577,6 +1579,7 @@ object NovelDownloadStore {
                                             break
                                         }
                                     } catch (error: Throwable) {
+                                        if (error is StorageMigrationBusyException || error is StorageAccessException) throw error
                                         if (error.isNovelRemoved()) {
                                             novelRemoved.set(true)
                                             lastError = error
@@ -1631,18 +1634,25 @@ object NovelDownloadStore {
                         }
                     }
                 }
+            } catch (error: Throwable) {
+                downloadFailure = error
+                throw error
             } finally {
-                // Cancellation and partial failure must still publish completed chapters,
-                // but only if the directory was not deleted concurrently by the user.
-                val checkpoint = synchronized(ioLock) {
-                    if (directory.isDirectory) manifestFrom(novel, currentRecords.toList(), System.currentTimeMillis(),
-                        complete = currentRecords.all { it.downloaded }, commonPassword = previousCommonPassword)
-                    else null
-                }
-                if (checkpoint != null) {
-                    val published = writeManifest(directory, checkpoint, writeGuard)
-                    synchronized(ioLock) { currentManifest = published }
-                    reclaimCommitted(published)
+                // Preserve completed chapters without replacing the original failure.
+                try {
+                    if (directory.isDirectory) {
+                        val checkpoint = synchronized(ioLock) {
+                            manifestFrom(novel, currentRecords.toList(), System.currentTimeMillis(),
+                                complete = currentRecords.all { it.downloaded }, commonPassword = previousCommonPassword)
+                        }
+                        val published = writeManifest(directory, checkpoint, writeGuard)
+                        synchronized(ioLock) { currentManifest = published }
+                        reclaimCommitted(published)
+                    }
+                } catch (error: Exception) {
+                    val original = downloadFailure ?: failedErrors.firstOrNull { it.isNovelRemoved() }
+                        ?: failedErrors.peek() ?: throw error
+                    original.addSuppressed(error)
                 }
             }
 
@@ -2763,13 +2773,14 @@ object NovelDownloadStore {
                         return@runCatching DownloadedImage(relativeName, mediaType)
                     }
                 } catch (e: Exception) {
+                    if (e is CancellationException || e is StorageMigrationBusyException || e is StorageAccessException) throw e
                     lastError = e
                 }
             }
             if (lastError != null) throw lastError
             error("Unable to download image from $url")
         }.onFailure { error ->
-            if (error is CancellationException) throw error
+            if (error is CancellationException || error is StorageMigrationBusyException || error is StorageAccessException) throw error
             AppLogger.w("NovelDownloadStore", "Unable to download a chapter image", error)
         }.getOrNull()
     }

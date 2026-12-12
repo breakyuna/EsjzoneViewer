@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -36,6 +37,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -55,6 +57,20 @@ internal fun readerDragAxis(dx: Float, dy: Float, touchSlop: Float): ReaderDragA
     maxOf(abs(dx), abs(dy)) <= touchSlop -> null
     abs(dx) > abs(dy) * 2f -> ReaderDragAxis.HORIZONTAL
     else -> ReaderDragAxis.VERTICAL
+}
+
+/** Exclude top/bottom toolbar bands so horizontal controls there keep their drag gestures. */
+internal fun readerSidePanelCanStartAt(
+    startY: Float,
+    containerHeight: Int,
+    topExclusionPx: Int,
+    bottomExclusionPx: Int
+): Boolean {
+    if (containerHeight <= 0) return false
+    val top = topExclusionPx.coerceAtLeast(0).toFloat()
+    val bottom = (containerHeight - bottomExclusionPx.coerceAtLeast(0)).toFloat()
+    if (top >= bottom) return false
+    return startY >= top && startY <= bottom
 }
 
 /** A fling needs meaningful travel too, so a tiny fast twitch cannot open a panel. */
@@ -129,6 +145,7 @@ internal fun ReaderSidePanels(
     gesturesEnabled: Boolean,
     commentsEnabled: Boolean,
     onOpening: (ReaderSidePanel) -> Unit,
+    canStartDrag: (Offset, IntSize) -> Boolean = { _, _ -> true },
     contents: @Composable () -> Unit,
     comments: @Composable () -> Unit,
     content: @Composable BoxScope.() -> Unit
@@ -136,6 +153,7 @@ internal fun ReaderSidePanels(
     val density = LocalDensity.current
     val wide = appUsesWideLayout()
     val currentOnOpening by rememberUpdatedState(onOpening)
+    val currentCanStartDrag by rememberUpdatedState(canStartDrag)
     Box(
         Modifier.fillMaxSize().clipToBounds()
             .onSizeChanged { size ->
@@ -152,7 +170,8 @@ internal fun ReaderSidePanels(
                     var axis: ReaderDragAxis? = null
                     var draggingPanel: ReaderSidePanel? = null
                     // Horizontal gestures inside the open contents panel belong to its tabs.
-                    var rejected = down.isConsumed || (!gesturesEnabled && existingPanel == null) ||
+                    var rejected = down.isConsumed ||
+                        (existingPanel == null && (!gesturesEnabled || !currentCanStartDrag(start, size))) ||
                         (wasOpen && existingPanel == ReaderSidePanel.CONTENTS && start.x <= state.contentsWidth)
                     var released = false
                     var dx = 0f

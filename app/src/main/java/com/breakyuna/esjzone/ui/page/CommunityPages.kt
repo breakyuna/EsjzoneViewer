@@ -136,7 +136,20 @@ object ForumPage : AppDestination {
                     onRetry = model::retry,
                     modifier = Modifier.fillMaxSize(),
                 ) { categories ->
-                    val grouped = groupForumCategories(categories)
+                    val allowed by PresentationAccess.settings.adult
+                    val grouped = groupForumCategories(categories.filter { allowed || !it.isAdultBoard() })
+                    if (grouped.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            EmptyState(
+                                title = stringResource(R.string.home_adult_hidden),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        return@CommunityStateContent
+                    }
                     LazyColumn(
                         modifier = Modifier
                             .widthIn(max = metrics.contentMaxWidth)
@@ -195,6 +208,26 @@ class ForumCategoryPage(private val category: ForumCategory) : AppDestination {
 
     @Composable
     override fun Content(navigator: AppNavigator) {
+        val adultAllowed by PresentationAccess.settings.adult
+        if (category.isAdultBoard() && !adultAllowed) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+            ) {
+                CommunityTopBar(title = category.name, onBack = { navigator.pop() })
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    EmptyState(
+                        title = stringResource(R.string.home_adult_hidden),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            return
+        }
         val authorization = LocalAuthorization.current
         val model = rememberAppViewModel { ForumCategoryPageModel(authorization, category) }
         val state by model.state.collectAsStateWithLifecycle()
@@ -365,8 +398,7 @@ class ForumPostPage(private val topic: ForumTopic) : AppDestination {
 
         val isWaterCooler = remember(topic) {
             (topic.boardId == EsjzoneUrls.WATER_COOLER_BOARD_ID && topic.id == EsjzoneUrls.WATER_COOLER_TOPIC_ID) ||
-                topic.url.contains(EsjzoneUrls.WATER_COOLER_PATH) ||
-                topic.id == EsjzoneUrls.WATER_COOLER_TOPIC_ID
+                topic.url.contains(EsjzoneUrls.WATER_COOLER_PATH)
         }
 
         val postResult = state as? CommunityState.Result
@@ -584,13 +616,15 @@ private fun ForumGroupHeader(name: String, boardCount: Int) {
     }
 }
 
+private fun ForumCategory.isAdultBoard(): Boolean =
+    name.contains("R18", ignoreCase = true) || name.contains("成人") || name.contains("限制")
+
 @Composable
 private fun ForumCategoryCard(
     category: ForumCategory,
     onClick: () -> Unit
 ) {
-    val isAdult = category.name.contains("R18", ignoreCase = true) ||
-        category.name.contains("成人") || category.name.contains("限制")
+    val isAdult = category.isAdultBoard()
     val categoryIcon = when {
         isAdult -> Icons.Filled.NoAdultContent
         category.name.contains("戀") || category.name.contains("恋") -> Icons.Filled.FavoriteBorder
@@ -947,28 +981,28 @@ private fun ForumPostCard(post: ForumPost, onLinkClick: (String) -> Unit) {
 private class ForumPageModel(
     private val authorization: Authorization
 ) : AppStateViewModel<CommunityState<List<ForumCategory>>>(CommunityState.Loading) {
-    private var loadStarted = false
+    private var loadJob: Job? = null
 
     fun retry() = load(forceRefresh = true)
 
     fun load(forceRefresh: Boolean = false) {
-        if (!forceRefresh && loadStarted) return
-        loadStarted = true
+        if (!forceRefresh && (loadJob?.isActive == true || mutableState.value !is CommunityState.Loading)) return
+        loadJob?.cancel()
         mutableState.value = CommunityState.Loading
-        viewModelScope.launch(Dispatchers.IO) {
+        loadJob = viewModelScope.launch {
             try {
-                mutableState.value = PresentationAccess.client.getForumCategories(
-                    authorization,
-                    forceRefresh = forceRefresh
-                ).toCommunityState(isSyncSuccess = true)
+                mutableState.value = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    PresentationAccess.client.getForumCategories(
+                        authorization,
+                        forceRefresh = forceRefresh
+                    ).toCommunityState(isSyncSuccess = true)
+                }
             } catch (error: CancellationException) {
-                mutableState.value = CommunityState.Error(LoadFailureKind.NETWORK)
                 throw error
             } catch (error: Exception) {
+                ensureActive()
                 AppLogger.e("ForumPageModel", "Failed to load forum categories", error)
                 mutableState.value = CommunityState.Error(error.loadFailureKind())
-            } finally {
-                loadStarted = false
             }
         }
     }
@@ -978,33 +1012,33 @@ private class ForumCategoryPageModel(
     private val authorization: Authorization,
     private val category: ForumCategory
 ) : AppStateViewModel<CommunityState<List<ForumThread>>>(CommunityState.Loading) {
-    private var loadStarted = false
+    private var loadJob: Job? = null
 
     fun retry() = load(forceRefresh = true)
 
     fun load(forceRefresh: Boolean = false) {
-        if (!forceRefresh && loadStarted) return
-        loadStarted = true
+        if (!forceRefresh && (loadJob?.isActive == true || mutableState.value !is CommunityState.Loading)) return
+        loadJob?.cancel()
         mutableState.value = CommunityState.Loading
-        viewModelScope.launch(Dispatchers.IO) {
+        loadJob = viewModelScope.launch {
             try {
-                mutableState.value = PresentationAccess.client.getForumThreads(
-                    authorization,
-                    category,
-                    forceRefresh = forceRefresh
-                ).toCommunityState(isSyncSuccess = true)
+                mutableState.value = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    PresentationAccess.client.getForumThreads(
+                        authorization,
+                        category,
+                        forceRefresh = forceRefresh
+                    ).toCommunityState(isSyncSuccess = true)
+                }
             } catch (error: CancellationException) {
-                mutableState.value = CommunityState.Error(LoadFailureKind.NETWORK)
                 throw error
             } catch (error: Exception) {
+                ensureActive()
                 AppLogger.e(
                     "ForumCategoryPageModel",
                     "Failed to load forum category ${category.id}",
                     error
                 )
                 mutableState.value = CommunityState.Error(error.loadFailureKind())
-            } finally {
-                loadStarted = false
             }
         }
     }
@@ -1016,35 +1050,32 @@ private class ForumBoardPageModel(
 ) : AppStateViewModel<CommunityState<com.breakyuna.esjzone.network.features.ForumBoardResult>>(
     CommunityState.Loading
 ) {
-    private var loadStarted = false
+    private var loadJob: Job? = null
 
-    fun retry() {
-        loadStarted = false
-        load()
-    }
+    fun retry() = load(forceRefresh = true)
 
-    fun load() {
-        if (loadStarted) return
-        loadStarted = true
+    fun load(forceRefresh: Boolean = false) {
+        if (!forceRefresh && (loadJob?.isActive == true || mutableState.value !is CommunityState.Loading)) return
+        loadJob?.cancel()
         mutableState.value = CommunityState.Loading
-        viewModelScope.launch(Dispatchers.IO) {
+        loadJob = viewModelScope.launch {
             try {
-                mutableState.value = CommunityState.Result(
-                    PresentationAccess.client.getForumBoard(authorization, thread),
-                    isSyncSuccess = true
-                )
+                mutableState.value = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    CommunityState.Result(
+                        PresentationAccess.client.getForumBoard(authorization, thread),
+                        isSyncSuccess = true
+                    )
+                }
             } catch (error: CancellationException) {
-                mutableState.value = CommunityState.Error(LoadFailureKind.NETWORK)
                 throw error
             } catch (error: Exception) {
+                ensureActive()
                 AppLogger.e(
                     "ForumBoardPageModel",
                     "Failed to load forum board ${thread.id}",
                     error
                 )
                 mutableState.value = CommunityState.Error(error.loadFailureKind())
-            } finally {
-                loadStarted = false
             }
         }
     }

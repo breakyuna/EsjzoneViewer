@@ -59,6 +59,23 @@ class InAppBrowserActivity : ComponentActivity() {
     private val websiteConverter = com.breakyuna.esjzone.ui.reader.WebsiteScriptConverter()
     @Volatile private var currentScriptMode = ReaderScript.ORIGINAL
 
+    private var activeBrowser: WebView? = null
+
+    override fun onPause() {
+        activeBrowser?.onPause()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        activeBrowser?.onResume()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        activeBrowser?.saveState(outState)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val initialUrl = intent.getStringExtra(EXTRA_URL)?.takeIf(::isWebUrl)
@@ -117,7 +134,10 @@ class InAppBrowserActivity : ComponentActivity() {
                                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                                     val target = request.url.toString()
                                     if (isWebUrl(target)) return false
-                                    if (request.isForMainFrame) openSystemBrowser(target)
+                                    if (request.isForMainFrame && request.hasGesture() &&
+                                        request.url.scheme?.lowercase() in setOf("mailto", "tel", "sms", "geo")) {
+                                        openSystemBrowser(target)
+                                    }
                                     return true
                                 }
 
@@ -143,7 +163,7 @@ class InAppBrowserActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            setDownloadListener { url, _, _, _, _ -> openSystemBrowser(url) }
+                            setDownloadListener { url, _, _, _, _ -> if (isWebUrl(url)) openSystemBrowser(url) }
                         }
                     }
                     LaunchedEffect(browser, readerSettings.script) {
@@ -151,8 +171,16 @@ class InAppBrowserActivity : ComponentActivity() {
                         applyWebsiteScript(browser, readerSettings.script)
                     }
                     DisposableEffect(browser) {
-                        browser.loadUrl(initialUrl)
+                        activeBrowser = browser
+                        if (savedInstanceState == null || browser.restoreState(savedInstanceState) == null) {
+                            browser.loadUrl(initialUrl)
+                        } else {
+                            currentUrl = browser.url ?: initialUrl
+                            canGoBack = browser.canGoBack()
+                        }
                         onDispose {
+                            activeBrowser = null
+                            (browser.parent as? android.view.ViewGroup)?.removeView(browser)
                             websiteConverter.close()
                             browser.removeJavascriptInterface("EsjScriptBridge")
                             browser.stopLoading()
@@ -203,9 +231,11 @@ class InAppBrowserActivity : ComponentActivity() {
                             parent.closest('[contenteditable="true"]')) return;
                         var current = node.nodeValue || '';
                         var record = state.records.get(node);
+                        if (record && current === record.rendered && record.mode === state.mode) return;
                         if (!record || current !== record.rendered) record = { original: current, rendered: current };
                         var next = state.mode === 'ORIGINAL' ? record.original :
                             window.EsjScriptBridge.convert(record.original, state.mode);
+                        record.mode = state.mode;
                         record.rendered = next;
                         state.records.set(node, record);
                         if (current !== next) node.nodeValue = next;

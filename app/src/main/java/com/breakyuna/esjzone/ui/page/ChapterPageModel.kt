@@ -246,7 +246,7 @@ class ChapterPageModel(
 
         initialJob = viewModelScope.launch(Dispatchers.IO) {
             val entry = try {
-                loadReaderChapter(chapter, showSecurityCheck = true)
+                loadReaderChapter(chapter, securitySession = currentSession)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: CloudflareChallengeRequiredException) {
@@ -349,9 +349,10 @@ class ChapterPageModel(
                     PresentationAccess.client.unlockPasswordProtectedChapter(authorization, target, password)
                 }
                 if (detail.content.isEmpty()) throw java.io.IOException("Unlocked chapter content is empty")
+                val document = detail.toReaderDocument(target)
                 val replaced = synchronized(lock) {
                     if (!isCurrentSessionLocked(currentSession)) return@synchronized false
-                    loadedChapters.replacePasswordChapter(target, detail)
+                    loadedChapters.replacePasswordChapter(target, detail, document)
                 }
                 if (replaced) {
                     recordNetworkFetch(target, detail)
@@ -600,10 +601,10 @@ class ChapterPageModel(
         }
     }
 
-    private suspend fun loadReaderChapter(chapter: Chapter, showSecurityCheck: Boolean = false): ReaderChapter? {
+    private suspend fun loadReaderChapter(chapter: Chapter, securitySession: Long? = null): ReaderChapter? {
         val started = System.nanoTime()
         val detail = try {
-            loadDetail(chapter, showSecurityCheck)
+            loadDetail(chapter, securitySession)
         } catch (_: ChapterPasswordRequiredException) {
             prepareCatalog?.await()
             return ReaderChapter.passwordRequired(chapter)
@@ -624,7 +625,7 @@ class ChapterPageModel(
         return entry
     }
 
-    private suspend fun loadDetail(chapter: Chapter, showSecurityCheck: Boolean = false): DetailedChapter? {
+    private suspend fun loadDetail(chapter: Chapter, securitySession: Long? = null): DetailedChapter? {
         val key = chapterKey(chapter)
         synchronized(lock) { prefetchedDetails.remove(key) }?.let { return it }
 
@@ -645,9 +646,13 @@ class ChapterPageModel(
         val detail = try {
             cancellablePageRequest {
                 PresentationAccess.client.getChapterDetail(authorization, chapter,
-                    onSecurityCheck = if (showSecurityCheck) {
-                        { mutableState.value = State.SecurityCheck }
-                    } else null, novelUrl = downloadNovelUrl)
+                    onSecurityCheck = securitySession?.let { session ->
+                        {
+                            synchronized(lock) {
+                                if (isCurrentSessionLocked(session)) mutableState.value = State.SecurityCheck
+                            }
+                        }
+                    }, novelUrl = downloadNovelUrl)
             }
         } catch (e: CancellationException) {
             throw e

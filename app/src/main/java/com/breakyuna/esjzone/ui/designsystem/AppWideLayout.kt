@@ -104,14 +104,15 @@ internal fun <T> PreserveAdaptiveListAnchor(
         restore = { AdaptiveListAnchor(it["columns"] as Int, it["key"] as? String) }
     )) { AdaptiveListAnchor(columns) }
 
-    if (anchor.columns != columns) {
-        val firstKey = anchor.firstKey(state.firstVisibleItemIndex)
-        val index = items.indexOfFirst { key(it) == firstKey }
-        if (index >= 0) {
-            state.requestScrollToItem(leadingItemCount + index / columns, state.firstVisibleItemScrollOffset)
-        }
-    }
+    if (items.isEmpty()) return
     SideEffect {
+        if (anchor.columns != columns) {
+            val firstKey = anchor.firstKey(state.firstVisibleItemIndex)
+            val index = items.indexOfFirst { key(it) == firstKey }
+            if (index >= 0) {
+                state.requestScrollToItem(leadingItemCount + index / columns, state.firstVisibleItemScrollOffset)
+            }
+        }
         anchor.columns = columns
         anchor.keyAtRow = { row ->
             if (row < leadingItemCount) null

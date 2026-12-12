@@ -78,6 +78,9 @@ object EsjzoneUrls {
         return normalizeHttpUrl(candidate).orEmpty()
     }
 
+    fun baseForSession(authorization: Authorization): String =
+        if (authorization.domain.isBlank()) Base else baseForDomain(authorization.domain)
+
     fun baseForDomain(domain: String): String = "https://${domain.trim()
         .replaceFirst(Regex("(?i)^https?://"), "")
         .trimEnd('/')}"

@@ -271,7 +271,7 @@ object EsjzoneClient {
                         requestEpoch,
                         pageKind,
                         allowStaleOnError,
-                        coalesceRequests, writeToken, cacheResponse, validateBody, forceRefresh || !coalesceRequests, background = true,
+                        coalesceRequests, writeToken, cacheResponse, validateBody, background = true,
                         onNetworkResult = null
                     )
                 }
@@ -289,7 +289,7 @@ object EsjzoneClient {
             requestEpoch,
             pageKind,
             allowStaleOnError,
-            coalesceRequests, writeToken, cacheResponse, validateBody, forceRefresh || !coalesceRequests,
+            coalesceRequests, writeToken, cacheResponse, validateBody,
             onNetworkResult = onNetworkResult
         )
     }
@@ -306,14 +306,13 @@ object EsjzoneClient {
         writeToken: PageCache.WriteToken,
         cacheResponse: Boolean,
         validateBody: ((String) -> Unit)?,
-        replaceRequest: Boolean,
         background: Boolean = pageRequestCancellation.get()?.background == true,
         onNetworkResult: ((Boolean) -> Unit)? = null
     ): String {
         val flight = InFlightPage()
         val owner = flight.result
-        val requestKey = "$cacheKey|$requestEpoch|${writeToken.epoch}|${pageKind.name}|$cacheResponse|" +
-            if (replaceRequest) writeToken.request.toString() else "shared"
+        // Ordinary callers join the current generation. Only an explicit replacement starts a new one.
+        val requestKey = "$cacheKey|$requestEpoch|${writeToken.epoch}|${pageKind.name}|$cacheResponse|${writeToken.request}"
         val existing = if (coalesceRequests) inFlightPages.putIfAbsent(requestKey, flight) else null
         if (existing != null) {
             return try {
@@ -333,7 +332,7 @@ object EsjzoneClient {
                     // false network failure to every remaining waiter.
                     return fetchPageCoalesced(
                         authorization, url, cacheKey, stalePage, requestEpoch, pageKind, allowStaleOnError,
-                        coalesceRequests, writeToken, cacheResponse, validateBody, replaceRequest, background,
+                        coalesceRequests, writeToken, cacheResponse, validateBody, background,
                         onNetworkResult
                     )
                 }
@@ -345,7 +344,6 @@ object EsjzoneClient {
             }
         }
 
-        val commitToken = if (replaceRequest) writeToken else PageCache.beginWrite(cacheKey)
         return try {
             val permitAcquired = try {
                 networkPermits.acquire(background,
@@ -428,7 +426,7 @@ object EsjzoneClient {
                 if (cacheResponse) {
                     if (requestEpoch != cacheEpoch.get()) {
                         CacheDiagnostics.record(CacheEventType.FAILURE, CacheLayer.PAGE, CacheEventReason.SUPERSEDED, cacheKey)
-                    } else if (PageCache.write(cacheKey, responseData.body, expected = commitToken)) {
+                    } else if (PageCache.write(cacheKey, responseData.body, expected = writeToken)) {
                         NovelDetailCache.remove(cacheKey)
                     }
                 }

@@ -500,6 +500,8 @@
     <string name="logs_clear_title">Clear Logs</string>
     <string name="logs_clear_message">Are you sure you want to clear all recorded system logs and crash history?</string>
     <string name="logs_cleared_toast">Logs cleared</string>
+    <string name="logs_export_failed">Could not copy or share logs</string>
+    <string name="logs_copy_truncated">Logs truncated for the clipboard. Share to export the full log.</string>
     <string name="logs_copied_toast">Logs copied to clipboard</string>
     <string name="text_copied">Copied to clipboard</string>
     <string name="novel_description_copy">Copy synopsis</string>

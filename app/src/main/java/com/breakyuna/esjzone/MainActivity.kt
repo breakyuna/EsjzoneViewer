@@ -151,7 +151,7 @@ class MainActivity : ComponentActivity() {
             val baseContext = LocalContext.current
             val currentConfiguration = LocalConfiguration.current
 
-            val localizedContext = remember(appLanguage, baseContext) {
+            val localizedContext = remember(appLanguage, baseContext, currentConfiguration) {
                 LocaleHelper.createLocalizedContext(baseContext, appLanguage)
             }
             val localizedConfiguration = remember(appLanguage, currentConfiguration, localizedContext) {

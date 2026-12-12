@@ -407,7 +407,13 @@ class NovelDownloadWorker(
         if (foregroundReady && !isStopped) {
             // WorkManager owns both the latest notification and its removal on stop/completion.
             // Await this update: no pending foreground operation may outlive doWork's result.
-            setForeground(createForegroundInfo(resolvedNovelName ?: inputData.getString(KEY_NAME).orEmpty(), progress))
+            try {
+                setForeground(createForegroundInfo(resolvedNovelName ?: inputData.getString(KEY_NAME).orEmpty(), progress))
+            } catch (error: IllegalStateException) {
+                if (error::class.java.name != "android.app.ForegroundServiceStartNotAllowedException") throw error
+                foregroundReady = false
+                AppLogger.w("NovelDownloadWorker", "Foreground update denied; continuing in background", error)
+            }
         }
     }
 

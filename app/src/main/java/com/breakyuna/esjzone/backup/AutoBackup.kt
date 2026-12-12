@@ -56,11 +56,17 @@ class AutoBackup(context: Context) {
     }
 
     suspend fun setEnabled(value: Boolean, bookshelfScope: String) {
-        store.edit { it[enabledKey] = value; it[scopeKey] = bookshelfScope }
+        store.edit {
+            it[enabledKey] = value
+            it[scopeKey] = bookshelfScope
+            if (!value) it[failedKey] = false
+        }
     }
 
     suspend fun backupScope(): String? = store.data.first().let {
-        if (it[enabledKey] == true) it[scopeKey] else null
+        if (it[enabledKey] == true) {
+            com.breakyuna.esjzone.network.EsjzoneClient.activeAccountScopeOrNull() ?: it[scopeKey]
+        } else null
     }
 
     suspend fun setIncludeDownloads(value: Boolean) {
@@ -122,6 +128,7 @@ class AutoBackupWorker(context: Context, parameters: WorkerParameters) : Corouti
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val container = EsjzoneApplication.instance.container
         container.initializeDownloads()
+        com.breakyuna.esjzone.network.EsjzoneClient.initialize(applicationContext)
         container.storage.operationMutex.withLock {
             val backup = container.autoBackup
             var publishing: StorageFile? = null

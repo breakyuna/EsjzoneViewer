@@ -286,7 +286,6 @@ object SettingsPage : AppDestination {
                             val candidate = AppLanguage.entries[index]
                             PresentationAccess.settings.setLanguage(candidate)
                             LocaleHelper.syncSystemLocale(context, candidate)
-                            model.persist("language", candidate.code)
                         }
                         LinkRow(Icons.Filled.Reorder, stringResource(R.string.settings_navigation_label)) { section = "NAVIGATION" }
                         SettingsToggleRow(
@@ -317,7 +316,7 @@ object SettingsPage : AppDestination {
                             title = stringResource(R.string.settings_showadultcontent),
                             checked = adult,
                             icon = Icons.Filled.Visibility
-                        ) { PresentationAccess.settings.setAdult(it); model.persist("show_adult", it.toString()) }
+                        ) { PresentationAccess.settings.setAdult(it) }
                         SettingsToggleRow(
                             title = stringResource(R.string.settings_hide_home_recommendations),
                             checked = hideHomeRecommendations,
@@ -350,6 +349,8 @@ object SettingsPage : AppDestination {
                                             siteUnavailable = true
                                         }
                                     } catch (e: Exception) {
+                                        if (e is kotlinx.coroutines.CancellationException) throw e
+                                        siteUnavailable = true
                                         AppLogger.e("SettingsPage", "Failed to switch site", e)
                                     } finally {
                                         switchingDomain = false
@@ -467,7 +468,6 @@ object SettingsPage : AppDestination {
                                 autoSave
                             ) { enabled ->
                                 PresentationAccess.settings.setReaderAutoSave(enabled)
-                                model.persist(PresentationAccess.settings.READER_AUTO_SAVE_KEY, enabled.toString())
                             }
                             var showConcurrencyMenu by remember { mutableStateOf(false) }
                             Row(
@@ -508,7 +508,6 @@ object SettingsPage : AppDestination {
                                             onSelect = { index ->
                                                 val candidate = candidates[index]
                                                 PresentationAccess.settings.setDownloadConcurrency(candidate)
-                                                model.persist(PresentationAccess.settings.DOWNLOAD_CONCURRENCY_KEY, candidate.toString())
                                             }
                                         )
                                     }
