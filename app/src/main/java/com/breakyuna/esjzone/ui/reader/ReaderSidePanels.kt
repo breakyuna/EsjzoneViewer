@@ -1,9 +1,13 @@
 package com.breakyuna.esjzone.ui.reader
 
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.breakyuna.esjzone.ui.designsystem.appUsesWideLayout
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -101,7 +105,10 @@ internal fun readerSidePanelShouldOpen(
 }
 
 @Stable
-internal class ReaderSidePanelsState(private val scope: CoroutineScope) {
+internal class ReaderSidePanelsState(
+    private val scope: CoroutineScope,
+    private val reducedMotion: () -> Boolean
+) {
     var panel by mutableStateOf<ReaderSidePanel?>(null)
         private set
     var fraction by mutableFloatStateOf(0f)
@@ -134,6 +141,11 @@ internal class ReaderSidePanelsState(private val scope: CoroutineScope) {
     fun settle(open: Boolean) {
         animation?.cancel()
         isOpen = open
+        if (reducedMotion() || fraction == (if (open) 1f else 0f)) {
+            fraction = if (open) 1f else 0f
+            if (!open) panel = null
+            return
+        }
         animation = scope.launch {
             animate(
                 initialValue = fraction,
@@ -148,7 +160,8 @@ internal class ReaderSidePanelsState(private val scope: CoroutineScope) {
 @Composable
 internal fun rememberReaderSidePanelsState(): ReaderSidePanelsState {
     val scope = rememberCoroutineScope()
-    return remember(scope) { ReaderSidePanelsState(scope) }
+    val reduced by rememberUpdatedState(LocalReduceMotion.current)
+    return remember(scope) { ReaderSidePanelsState(scope) { reduced } }
 }
 
 /** Inline panels keep the original pointer stream alive while their content is revealed. */
@@ -165,6 +178,7 @@ internal fun ReaderSidePanels(
 ) {
     val density = LocalDensity.current
     val wide = appUsesWideLayout()
+    val haptics by rememberUpdatedState(LocalHapticFeedback.current)
     val currentOnOpening by rememberUpdatedState(onOpening)
     val currentCanStartDrag by rememberUpdatedState(canStartDrag)
     val currentCommentsEnabled by rememberUpdatedState(commentsEnabled)
@@ -179,14 +193,14 @@ internal fun ReaderSidePanels(
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val start = down.position
                     val wasOpen = state.isOpen
-                    val startFraction = state.fraction
+                    var startFraction = 0f
                     val existingPanel = state.panel
                     var axis: ReaderDragAxis? = null
                     var draggingPanel: ReaderSidePanel? = null
                     // Horizontal gestures inside the open contents panel belong to its tabs.
                     var rejected = down.isConsumed ||
                         (existingPanel == null && (!gesturesEnabled || !currentCanStartDrag(start, size))) ||
-                        (wasOpen && existingPanel == ReaderSidePanel.CONTENTS && start.x <= state.contentsWidth)
+                        (wasOpen && existingPanel == ReaderSidePanel.CONTENTS && start.x <= state.contentsWidth * state.fraction)
                     var released = false
                     var dx = 0f
                     val velocity = VelocityTracker().apply { addPosition(down.uptimeMillis, start) }
@@ -211,6 +225,8 @@ internal fun ReaderSidePanels(
                                             draggingPanel = target
                                             if (existingPanel == null) currentOnOpening(target)
                                             state.beginDrag(target)
+                                            // A previous settle may have moved since ACTION_DOWN.
+                                            startFraction = state.fraction
                                         }
                                     }
                                 }
@@ -236,6 +252,7 @@ internal fun ReaderSidePanels(
                             ) else wasOpen
                             state.settle(open)
                             draggingPanel = null
+                            if (open != wasOpen) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
                     } finally {
                         // Cancellation, mode changes and multi-touch return to the last settled side.
@@ -248,8 +265,12 @@ internal fun ReaderSidePanels(
         state.panel?.let { panel ->
             Box(
                 Modifier.fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f * state.fraction))
-                    .clickable(onClick = state::close)
+                    .drawBehind { drawRect(Color.Black, alpha = .42f * state.fraction) }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = state::close
+                    )
             )
             Surface(
                 modifier = Modifier

@@ -1,5 +1,13 @@
 package com.breakyuna.esjzone.ui.page
 
+import kotlinx.coroutines.flow.first
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.breakyuna.esjzone.ui.designsystem.selectionFeedback
+import com.breakyuna.esjzone.ui.designsystem.AppDialog
+import com.breakyuna.esjzone.ui.designsystem.inkLandscape
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -23,7 +31,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,7 +49,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -58,7 +65,6 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import com.breakyuna.esjzone.ui.designsystem.GlobalText as Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import com.breakyuna.esjzone.ui.designsystem.AppSelectionReveal
@@ -146,10 +152,13 @@ object DownloadPage : AppDestination {
             }
         }
         val adult by PresentationAccess.settings.adult
+        val feedback = LocalHapticFeedback.current
         var editing by rememberSaveable { mutableStateOf(false) }
         var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
         var pendingDelete by remember { mutableStateOf<List<String>>(emptyList()) }
         var showDelete by remember { mutableStateOf(false) }
+        var deleteFailed by remember { mutableStateOf(false) }
+        val deleteDone = stringResource(R.string.download_delete_done)
 
         val titleChanges by com.breakyuna.esjzone.database.NovelTitleRepository.titleChanges.collectAsStateWithLifecycle()
         val downloadChanges by PresentationAccess.downloads.changes.collectAsStateWithLifecycle()
@@ -164,6 +173,7 @@ object DownloadPage : AppDestination {
         }
 
         fun requestDelete(urls: Collection<String>) {
+            deleteFailed = false
             pendingDelete = urls.distinct().filter(String::isNotBlank)
             showDelete = pendingDelete.isNotEmpty()
         }
@@ -279,7 +289,15 @@ object DownloadPage : AppDestination {
                             selected = selected,
                             editing = editing,
                             deleting = deleting || migrationLocked,
-                            onToggle = { url -> selected = if (url in selected) selected - url else selected + url },
+                            onToggle = { url ->
+                                if (editing) {
+                                    feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selected = if (url in selected) selected - url else selected + url
+                                } else {
+                                    selected = setOf(url)
+                                    editing = true
+                                }
+                            },
                             onDelete = { requestDelete(listOf(it)) },
                             onOpen = { navigator.pushIfNotCurrent(DownloadedNovelPage(it)) },
                             modifier = Modifier.fillMaxSize().accountContentWidth()
@@ -289,19 +307,40 @@ object DownloadPage : AppDestination {
             }
         }
 
-        if (showDelete) {
-            AlertDialog(
-                onDismissRequest = { if (!deleting) showDelete = false },
-                title = { Text(stringResource(R.string.download_delete_title, pendingDelete.size)) },
-                text = { Text(stringResource(R.string.download_delete_confirm)) },
-                confirmButton = {
-                    TextButton(onClick = { model.delete(pendingDelete); showDelete = false; pendingDelete = emptyList() }, enabled = !deleting && !migrationLocked) {
-                        Text(stringResource(R.string.download_delete_confirm_action), color = MaterialTheme.colorScheme.error)
+        AppDialog(
+            visible = showDelete,
+            onDismissRequest = { showDelete = false },
+            title = stringResource(R.string.download_delete_title, pendingDelete.size),
+            message = stringResource(R.string.download_delete_confirm),
+            confirmLabel = stringResource(R.string.download_delete_confirm_action),
+            dismissLabel = stringResource(android.R.string.cancel),
+            destructive = true,
+            busy = deleting,
+            confirmEnabled = !migrationLocked && pendingDelete.isNotEmpty(),
+            error = if (deleteFailed) stringResource(R.string.download_delete_failed) else null,
+            onConfirm = {
+                deleteFailed = false
+                val requested = pendingDelete
+                model.delete(requested)
+                scope.launch {
+                    // The first fresh metadata snapshot includes partial deletions.
+                    val result = model.state.first { it !is DownloadPageModel.State.Content || !it.deleting }
+                    if (result is DownloadPageModel.State.Content) {
+                        val remaining = result.novels.mapTo(hashSetOf()) { it.novelUrl }
+                        pendingDelete = requested.filter { it in remaining }
+                        deleteFailed = pendingDelete.isNotEmpty()
+                        showDelete = deleteFailed
+                        if (editing) {
+                            selected = pendingDelete.toSet()
+                            editing = deleteFailed
+                        }
+                        if (!deleteFailed) snackbarHost.showSnackbar(deleteDone)
+                    } else {
+                        showDelete = false
                     }
-                },
-                dismissButton = { TextButton(onClick = { showDelete = false }, enabled = !deleting) { Text(stringResource(android.R.string.cancel)) } }
-            )
-        }
+                }
+            }
+        )
     }
 }
 
@@ -330,12 +369,19 @@ private fun DownloadList(
         item(key = "download_summary", contentType = "download_summary", span = { GridItemSpan(maxLineSpan) }) {
             Text(
                 stringResource(R.string.download_total_summary, novels.size, if (novels.any { it.storageBytes < 0 }) stringResource(R.string.storage_size_calculating) else formatBytes(totalBytes)),
-                style = AppTypography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = AppTypography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth().clip(AppShapes.prominent)
+                    .background(MaterialTheme.colorScheme.surface).inkLandscape().padding(AppSpacing.xl)
             )
         }
         items(novels, key = { it.novelUrl }, contentType = { "download" }) { summary ->
-            DownloadCard(summary, editing, summary.novelUrl in selected, deleting, { onToggle(summary.novelUrl) }, { onDelete(summary.novelUrl) }, { onOpen(summary.novelUrl) }, Modifier.animateItem())
+            DownloadCard(
+                summary, editing, summary.novelUrl in selected, deleting,
+                { onToggle(summary.novelUrl) }, { onDelete(summary.novelUrl) },
+                { onOpen(summary.novelUrl) },
+                if (LocalReduceMotion.current) Modifier else Modifier.animateItem()
+            )
         }
     }
 }
@@ -354,6 +400,7 @@ private fun DownloadCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .selectionFeedback(editing, selected)
             .clip(AppShapes.standard)
             .then(
                 if (selected) {
@@ -364,13 +411,18 @@ private fun DownloadCard(
                     Modifier.background(MaterialTheme.colorScheme.surface, AppShapes.standard)
                 }
             )
-            .clickable(enabled = !deleting) { if (editing) onToggle() else onOpen() }
+            .combinedClickable(
+                enabled = !deleting,
+                onClick = if (editing) onToggle else onOpen,
+                onLongClickLabel = stringResource(R.string.download_edit),
+                onLongClick = if (editing) null else onToggle
+            )
             .semantics { if (editing) role = Role.Button }
             .padding(AppSpacing.md),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
     ) {
-        AppSelectionReveal(editing) { Checkbox(checked = selected, onCheckedChange = { onToggle() }, enabled = !deleting) }
+        AppSelectionReveal(editing) { Checkbox(checked = selected, onCheckedChange = null, enabled = !deleting) }
         AppNovelCover(
             coverUrl = summary.coverUrl,
             coverState = if (summary.coverUrl.isBlank()) CoverState.Unknown else null,
@@ -378,7 +430,13 @@ private fun DownloadCard(
             modifier = Modifier.size(width = 64.dp, height = 88.dp)
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-            Text(validNovelTitle(summary.novelName, novelUrl = summary.novelUrl).ifBlank { stringResource(R.string.download_unknown_novel) }, style = AppTypography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(validNovelTitle(summary.novelName, novelUrl = summary.novelUrl).ifBlank { stringResource(R.string.download_unknown_novel) }, style = AppTypography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (summary.manifest.catalogComplete && summary.manifest.chapters.isNotEmpty()) {
+                LinearProgressIndicator(
+                    progress = { (summary.downloadedChapterCount.toFloat() / summary.manifest.chapters.size).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = AppSpacing.xs)
+                )
+            }
             if (summary.manifest.pendingImageChapterCount > 0) Text(
                 stringResource(R.string.novel_download_pending_images_count, summary.manifest.pendingImageChapterCount),
                 style = AppTypography.bodyMedium)

@@ -2,6 +2,11 @@
 
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.contentArrival
+import com.breakyuna.esjzone.ui.designsystem.inkLandscape
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import com.breakyuna.esjzone.ui.designsystem.AppPageTabs
 import com.breakyuna.esjzone.ui.designsystem.AppStateContent
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -29,7 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.breakyuna.esjzone.ui.designsystem.AppRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,8 +42,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.LinearProgressIndicator
 import com.breakyuna.esjzone.app.PresentationAccess
 import com.breakyuna.esjzone.app.profileCachePrefix
@@ -131,10 +134,10 @@ private fun MemberInboxContent(navigator: AppNavigator, initialReplies: Boolean)
         onRefresh = refresh
     ) {
         item(key = "message-tabs") {
-            PrimaryTabRow(selectedTabIndex = if (replies) 1 else 0) {
-                Tab(selected = !replies, onClick = { replies = false }, text = { Text(stringResource(R.string.member_system_messages)) })
-                Tab(selected = replies, onClick = { replies = true }, text = { Text(stringResource(R.string.member_replies)) })
-            }
+            AppPageTabs(
+                labels = listOf(stringResource(R.string.member_system_messages), stringResource(R.string.member_replies)),
+                selected = if (replies) 1 else 0
+            ) { replies = it == 1 }
         }
         if (replies) memberListContent(replyState, R.string.member_replies_empty, repliesModel::refresh) { _, reply ->
             MemberReplyRow(reply) { selected = reply }
@@ -250,10 +253,11 @@ private data class ExperienceProfileInfo(val current: Int?, val target: Int?, va
 @Composable
 private fun ExperienceProgress(progress: ExperienceProfileInfo) {
     val (current, target, registerDate) = progress
-    Column(Modifier.fillMaxWidth().padding(vertical = AppSpacing.lg),
+    Column(Modifier.fillMaxWidth().clip(AppShapes.prominent).background(MaterialTheme.colorScheme.surface)
+        .inkLandscape().padding(AppSpacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
         if (current != null) {
-            Text(stringResource(R.string.profile_experience, current), style = AppTypography.titleLarge)
+            Text(stringResource(R.string.profile_experience, current), style = AppTypography.headlineSmall)
             if (target != null && target > 0) {
                 Text(stringResource(R.string.member_experience_progress, current, target), style = AppTypography.bodySmall)
                 LinearProgressIndicator(progress = { (current.toFloat() / target).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(0.65f))
@@ -285,13 +289,13 @@ private fun MemberPageScaffold(
 ) {
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(title, style = AppTypography.titleMedium) },
+            title = { Text(title, style = AppTypography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             navigationIcon = { BackIconButton(onClick = { navigator.pop() }) }
         )
     }) { padding ->
         val navPadding = LocalFloatingNavPadding.current
-        PullToRefreshBox(
+        AppRefreshBox(
             isRefreshing = refreshing,
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())
@@ -450,6 +454,7 @@ private fun MemberReplyDialog(reply: MemberReply, onDismiss: () -> Unit, onOpenN
     val copiedMessage = stringResource(R.string.member_reply_link_copied)
     val novelPath = reply.novelDetailPath
     AlertDialog(
+        modifier = Modifier.contentArrival(),
         onDismissRequest = onDismiss,
         title = { Text(reply.subject ?: stringResource(R.string.member_replies)) },
         text = {

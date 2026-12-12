@@ -2,13 +2,18 @@
 
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.appItemMotion
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.breakyuna.esjzone.ui.designsystem.selectionFeedback
+import com.breakyuna.esjzone.ui.designsystem.AppDialog
 import com.breakyuna.esjzone.ui.designsystem.wideContentWidth
 import com.breakyuna.esjzone.ui.designsystem.wideListColumns
 import com.breakyuna.esjzone.ui.designsystem.appUsesWideLayout
 import androidx.compose.ui.platform.LocalConfiguration
 import com.breakyuna.esjzone.novellibrary.novel.validNovelTitle
 
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.breakyuna.esjzone.ui.designsystem.AppRefreshBox
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,7 +56,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -235,6 +239,7 @@ object FavoritePage : AppDestination {
         val gridState = rememberLazyListState()
         val coverMemory = remember(model) { BookshelfCoverMemory() }
         var gridColumns by remember { mutableStateOf(3) }
+        val feedback = LocalHapticFeedback.current
         var editing by rememberSaveable { mutableStateOf(false) }
         var activeFilter by rememberSaveable { mutableStateOf(BookshelfFilter.ALL) }
         var activeSort by rememberSaveable { mutableStateOf(BookshelfSort.Order.RECENT_READ) }
@@ -252,6 +257,7 @@ object FavoritePage : AppDestination {
         )) { mutableStateOf(emptySet()) }
         var pendingDelete by remember { mutableStateOf<List<BookshelfEntry>>(emptyList()) }
         var showDeleteDialog by remember { mutableStateOf(false) }
+        var deleteFailed by remember { mutableStateOf(false) }
         var showLegacyRecoveryDialog by remember { mutableStateOf(false) }
         var showSyncStatusMenu by remember { mutableStateOf(false) }
         var showShelfOptions by rememberSaveable { mutableStateOf(false) }
@@ -403,6 +409,7 @@ object FavoritePage : AppDestination {
         }
 
         fun requestDelete() {
+            deleteFailed = false
             pendingDelete = shown.filter { it.bookKey in selected }
             showDeleteDialog = pendingDelete.isNotEmpty()
         }
@@ -486,7 +493,7 @@ object FavoritePage : AppDestination {
                 is FavoritePageModel.DeleteState.Failed -> {
                     if (state.eventId != 0L && state.eventId != lastHandledDeleteEventId) {
                         lastHandledDeleteEventId = state.eventId
-                        showTransientSnackbar(deleteFailedMessage)
+                        if (showDeleteDialog) deleteFailed = true else showTransientSnackbar(deleteFailedMessage)
                     }
                 }
                 else -> Unit
@@ -667,7 +674,8 @@ object FavoritePage : AppDestination {
                     }
                 }
             }
-            PullToRefreshBox(
+            AppRefreshBox(
+                enabled = !editing,
                 isRefreshing = syncing,
                 onRefresh = { if (!syncing && !editing) model.sync() },
                 modifier = Modifier.fillMaxWidth().weight(1f)
@@ -788,6 +796,7 @@ object FavoritePage : AppDestination {
                                     if (showRecentReads && !editing && !searching && recentReads.isNotEmpty()) {
                                         AppBookshelfRecentReads(
                                             books = recentReads,
+                                            activityFor = { readingIndex.activityFor(it) },
                                             coverMemory = coverMemory,
                                             // Both layouts show the same rail; render only one copy
                                             // during the surrounding list's crossfade.
@@ -846,7 +855,7 @@ object FavoritePage : AppDestination {
                                     contentType = { if (displayedListView) "bookshelf_list" else "bookshelf_row:$columns" }
                                 ) { row ->
                                     Row(
-                                        Modifier.fillMaxWidth(),
+                                        appItemMotion().fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(AppSpacing.xl)
                                     ) {
                                         row.forEach { entry ->
@@ -872,6 +881,7 @@ object FavoritePage : AppDestination {
                                                         selected = entry.bookKey in selected,
                                                         onClick = {
                                                             if (editing) {
+                                                                feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                                 selected = if (entry.bookKey in selected) selected - entry.bookKey else selected + entry.bookKey
                                                             } else openBook(entry)
                                                         },
@@ -888,6 +898,7 @@ object FavoritePage : AppDestination {
                                                         onLongClick = { selectBook(entry) },
                                                         onClick = {
                                                             if (editing) {
+                                                                feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                                 selected = if (entry.bookKey in selected) selected - entry.bookKey else selected + entry.bookKey
                                                             } else {
                                                                 openBook(entry)
@@ -912,42 +923,34 @@ object FavoritePage : AppDestination {
             }
         }
 
-        if (showLegacyRecoveryDialog) {
-            AlertDialog(
-                onDismissRequest = { showLegacyRecoveryDialog = false },
-                title = { Text(stringResource(R.string.bookshelf_legacy_recovery_title)) },
-                text = { Text(stringResource(R.string.bookshelf_legacy_recovery_confirm)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showLegacyRecoveryDialog = false
-                        model.claimLegacyBookshelf()
-                    }) { Text(stringResource(R.string.bookshelf_legacy_recovery_action)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showLegacyRecoveryDialog = false }) {
-                        Text(stringResource(android.R.string.cancel))
-                    }
-                }
-            )
-        }
-        if (showDeleteDialog) {
-            AlertDialog(
-                onDismissRequest = { if (!deleting) showDeleteDialog = false },
-                title = { Text(stringResource(R.string.bookshelf_delete_title, pendingDelete.size)) },
-                text = {
-                    Text(
-                        stringResource(R.string.bookshelf_delete_confirm, pendingDelete.size) +
-                            "\n\n" + stringResource(R.string.bookshelf_delete_sync_notice)
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = { model.delete(pendingDelete) }, enabled = !deleting) {
-                        Text(stringResource(R.string.bookshelf_delete_confirm_action, pendingDelete.size), color = MaterialTheme.colorScheme.error)
-                    }
-                },
-                dismissButton = { TextButton(onClick = { showDeleteDialog = false }, enabled = !deleting) { Text(stringResource(android.R.string.cancel)) } }
-            )
-        }
+        AppDialog(
+            visible = showLegacyRecoveryDialog,
+            onDismissRequest = { showLegacyRecoveryDialog = false },
+            title = stringResource(R.string.bookshelf_legacy_recovery_title),
+            message = stringResource(R.string.bookshelf_legacy_recovery_confirm),
+            confirmLabel = stringResource(R.string.bookshelf_legacy_recovery_action),
+            dismissLabel = stringResource(android.R.string.cancel),
+            onConfirm = {
+                showLegacyRecoveryDialog = false
+                model.claimLegacyBookshelf()
+            }
+        )
+        AppDialog(
+            visible = showDeleteDialog,
+            onDismissRequest = { showDeleteDialog = false },
+            title = stringResource(R.string.bookshelf_delete_title, pendingDelete.size),
+            message = stringResource(R.string.bookshelf_delete_confirm, pendingDelete.size) + "\n\n" +
+                stringResource(R.string.bookshelf_delete_sync_notice),
+            confirmLabel = stringResource(R.string.bookshelf_delete_confirm_action, pendingDelete.size),
+            dismissLabel = stringResource(android.R.string.cancel),
+            destructive = true,
+            busy = deleting,
+            error = if (deleteFailed) deleteFailedMessage else null,
+            onConfirm = {
+                deleteFailed = false
+                model.delete(pendingDelete)
+            }
+        )
     }
 }
 
@@ -982,7 +985,7 @@ private fun BookshelfTopBar(
                     AppAnimatedTitle(
                         if (editing) stringResource(R.string.bookshelf_selected_header, selectedCount)
                         else stringResource(R.string.bookshelf),
-                        style = AppTypography.titleLarge,
+                        style = if (editing) AppTypography.titleMedium else AppTypography.headlineSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1123,9 +1126,14 @@ private fun ShelfCard(
     val open = { if (editing) onClick() else coverSource.open(onClick) }
     val shape = AppShapes.cover
     Column(
-        Modifier.fillMaxWidth().clip(shape).then(
+        Modifier.fillMaxWidth().selectionFeedback(editing, selected).clip(shape).then(
             if (selected && editing) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier
-        ).clickable(enabled = enabled, onClick = open),
+        ).combinedClickable(
+            enabled = enabled,
+            onClick = open,
+            onLongClickLabel = stringResource(R.string.bookshelf_edit),
+            onLongClick = onLongClick
+        ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
@@ -1170,7 +1178,7 @@ private fun ShelfCard(
         }
         Text(
             validNovelTitle(entry.title, entry.novelId, entry.url).ifBlank { stringResource(R.string.download_unknown_novel) },
-            style = AppTypography.bodyMedium,
+            style = AppTypography.titleSmall,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = titleModifier.fillMaxWidth().padding(top = AppSpacing.sm, start = AppSpacing.xs, end = AppSpacing.xs)
@@ -1222,10 +1230,10 @@ private fun ShelfListItem(
     val open = { if (editing) onClick() else coverSource.open(onClick) }
     val coverShape = AppShapes.cover
     Row(
-        Modifier.fillMaxWidth().clip(AppShapes.standard)
-            .then(if (editing && selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
+        Modifier.fillMaxWidth().selectionFeedback(editing, selected).clip(AppShapes.standard)
+            .background(if (editing && selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
             .combinedClickable(enabled = enabled, onClick = open, onLongClick = onLongClick)
-            .padding(vertical = AppSpacing.xs),
+            .padding(AppSpacing.md),
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.md), verticalAlignment = Alignment.Top
     ) {
         Box(

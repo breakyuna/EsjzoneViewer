@@ -1,5 +1,8 @@
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.contentArrival
+import com.breakyuna.esjzone.ui.designsystem.AppDialog
+import androidx.compose.foundation.background
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.runtime.rememberCoroutineScope
@@ -115,7 +118,7 @@ object LogsPage : AppDestination {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.system_logs), style = AppTypography.titleMedium) },
+                    title = { Text(stringResource(R.string.system_logs), style = AppTypography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                     navigationIcon = { BackIconButton { navigator.pop() } },
                     actions = {
                         if (crashReport != null) IconButton(onClick = { crashDialog = true }) { Icon(Icons.Filled.BugReport, stringResource(R.string.logs_crash_report_btn), tint = logCrashErrorColor()) }
@@ -168,7 +171,7 @@ object LogsPage : AppDestination {
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
                     singleLine = true,
-                    shape = AppShapes.standard,
+                    shape = AppShapes.pill,
                     textStyle = AppTypography.bodyMedium,
                     colors = OutlinedTextFieldDefaults.colors(
                         unfocusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -201,14 +204,22 @@ object LogsPage : AppDestination {
             }
         }
 
-        if (clearDialog) AlertDialog(
+        AppDialog(
+            visible = clearDialog,
             onDismissRequest = { clearDialog = false },
-            title = { Text(stringResource(R.string.logs_clear_title)) },
-            text = { Text(stringResource(R.string.logs_clear_message)) },
-            confirmButton = { TextButton(onClick = { AppLogger.clearLogs(); clearDialog = false; Toast.makeText(context, clearedToast, Toast.LENGTH_SHORT).show() }) { Text(stringResource(R.string.logs_clear), color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { clearDialog = false }) { Text(stringResource(android.R.string.cancel)) } }
+            title = stringResource(R.string.logs_clear_title),
+            message = stringResource(R.string.logs_clear_message),
+            confirmLabel = stringResource(R.string.logs_clear),
+            dismissLabel = stringResource(android.R.string.cancel),
+            destructive = true,
+            onConfirm = {
+                AppLogger.clearLogs()
+                clearDialog = false
+                Toast.makeText(context, clearedToast, Toast.LENGTH_SHORT).show()
+            }
         )
         if (crashDialog && crashReport != null) AlertDialog(
+            modifier = Modifier.contentArrival(),
             onDismissRequest = { crashDialog = false },
             title = { Text(stringResource(R.string.logs_last_crash_title)) },
             text = { Text(crashReport.orEmpty(), fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) },
@@ -243,7 +254,9 @@ private fun LogItem(entry: LogEntry, context: Context) {
     Surface(shape = AppShapes.standard, color = if (entry.level == LogLevel.CRASH) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth().padding(AppSpacing.lg), verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = AppTypography.labelMedium, color = accent, fontWeight = FontWeight.Bold)
+                Text(label, style = AppTypography.labelMedium, color = accent, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.background(accent.copy(alpha = .12f), AppShapes.compact)
+                        .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs))
                 Text(entry.tag, style = AppTypography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f).padding(start = AppSpacing.sm), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(entry.formattedTime().substringAfter(' '), style = AppTypography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

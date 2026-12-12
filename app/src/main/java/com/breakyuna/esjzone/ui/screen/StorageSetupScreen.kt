@@ -1,5 +1,6 @@
 package com.breakyuna.esjzone.ui.screen
 
+import com.breakyuna.esjzone.ui.designsystem.inkLandscape
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -48,12 +49,12 @@ fun StorageSetupScreen(
     }
     BackHandler { }
     if (isUpgrade == null) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().inkLandscape().safeDrawingPadding(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
         return
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().inkLandscape().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier.weight(1f).accountContentWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.xxxl),
@@ -76,8 +77,8 @@ fun StorageSetupScreen(
             )
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = AppShapes.standard,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+                shape = AppShapes.prominent,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(Modifier.padding(AppSpacing.lg), verticalArrangement = Arrangement.spacedBy(AppSpacing.lg)) {
                     Text(stringResource(if (isUpgrade) R.string.storage_setup_upgrade_message else R.string.storage_setup_message))

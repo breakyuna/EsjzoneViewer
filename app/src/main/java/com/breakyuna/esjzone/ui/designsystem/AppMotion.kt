@@ -8,15 +8,14 @@ import androidx.compose.animation.core.tween
 object AppMotion {
     const val instant = 0
     const val quick = 120
-    const val short = 180
-    const val standard = 240
+    const val short = 160
+    const val standard = 230
     const val expressive = 360
     const val containerTransform = 400
-    const val fadeThroughExit = 90
-    const val fadeThroughEnter = 210
+    const val fadeThroughExit = 70
+    const val fadeThroughEnter = 180
     const val tabSwitch = fadeThroughExit + fadeThroughEnter
-    const val weeklyTab = 280
-    const val carousel = 500
+    const val carousel = 460
     const val historyRotation = 450
     const val loadingDelay = 300L
     const val breathing = 800

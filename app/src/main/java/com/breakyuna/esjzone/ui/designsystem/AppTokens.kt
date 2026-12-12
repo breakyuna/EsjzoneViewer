@@ -57,16 +57,16 @@ object AppLayout {
 
 object AppShapes {
     val none = RoundedCornerShape(0.dp)
-    val compact = RoundedCornerShape(8.dp)
+    val compact = RoundedCornerShape(12.dp)
     /** Novel covers in grids, rails and list rows. */
-    val cover = RoundedCornerShape(10.dp)
-    val standard = RoundedCornerShape(16.dp)
-    val prominent = RoundedCornerShape(24.dp)
+    val cover = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 10.dp, bottomEnd = 10.dp)
+    val standard = RoundedCornerShape(20.dp)
+    val prominent = RoundedCornerShape(28.dp)
     val pill = RoundedCornerShape(50)
 }
 
 object AppTypography {
-    private val display = FontFamily.SansSerif
+    private val display = FontFamily.Serif
     private val body = FontFamily.SansSerif
 
     val displayLarge = TextStyle(
@@ -77,8 +77,8 @@ object AppTypography {
     )
     val displayMedium = TextStyle(
         fontFamily = display,
-        fontSize = 28.sp,
-        lineHeight = 36.sp,
+        fontSize = 30.sp,
+        lineHeight = 38.sp,
         fontWeight = FontWeight.Bold
     )
     val headlineSmall = TextStyle(
@@ -90,17 +90,17 @@ object AppTypography {
     val titleLarge = TextStyle(
         fontFamily = display,
         fontSize = 22.sp,
-        lineHeight = 28.sp,
+        lineHeight = 30.sp,
         fontWeight = FontWeight.Bold
     )
     val titleMedium = TextStyle(
-        fontFamily = display,
+        fontFamily = body,
         fontSize = 18.sp,
         lineHeight = 24.sp,
         fontWeight = FontWeight.Bold
     )
     val titleSmall = TextStyle(
-        fontFamily = display,
+        fontFamily = body,
         fontSize = 15.sp,
         lineHeight = 22.sp,
         fontWeight = FontWeight.SemiBold
@@ -142,7 +142,7 @@ object AppTouchTarget {
 
 /**
  * Semantic colors for states that are not represented by a single Material role.
- * They intentionally derive from the active monochrome Material color scheme so
+ * They intentionally derive from the active Material color scheme so
  * light and dark mode remain coherent.
  */
 
@@ -257,8 +257,8 @@ data class AppAdultColors(
 
 private val DefaultAdultColors = AppAdultColors(
     content = Color.White,
-    container = Color(0xFFE53935),
-    outline = Color(0xFFE53935)
+    container = Color(0xFFBC302B),
+    outline = Color(0xFFBC302B)
 )
 
 @Composable

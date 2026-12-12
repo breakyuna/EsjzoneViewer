@@ -13,6 +13,7 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -28,6 +29,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
+import com.breakyuna.esjzone.ui.page.ReaderSheetSurface
 import com.breakyuna.esjzone.ui.page.ReaderProgressRail
 import com.breakyuna.esjzone.ui.reader.ReaderShell
 import com.breakyuna.esjzone.ui.reader.ReaderSidePanel
@@ -44,6 +47,46 @@ import org.junit.runner.RunWith
 class ReaderGestureInstrumentedTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun reducedMotionKeepsDirectDragAndSettlesSidePanelsImmediately() {
+        lateinit var panels: ReaderSidePanelsState
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotion provides true) {
+                panels = rememberReaderSidePanelsState()
+            }
+        }
+        composeRule.runOnIdle {
+            panels.beginDrag(ReaderSidePanel.COMMENTS)
+            panels.dragTo(.42f)
+            assertEquals(.42f, panels.fraction, 0f)
+            panels.settle(true)
+            assertEquals(1f, panels.fraction, 0f)
+            panels.close()
+            assertEquals(0f, panels.fraction, 0f)
+            assertTrue(!panels.isVisible)
+        }
+    }
+
+    @Test
+    fun readerSheetRestoresShortDragAndDismissesOnLongHeaderDrag() {
+        var dismisses = 0
+        composeRule.setContent {
+            Box(Modifier.size(240.dp).testTag("host")) {
+                ReaderSheetSurface(true, { dismisses++ }, Modifier.fillMaxSize()) { header ->
+                    Box(header.fillMaxWidth().height(48.dp))
+                }
+            }
+        }
+        composeRule.onNodeWithTag("host").performTouchInput {
+            swipe(Offset(centerX, height * .08f), Offset(centerX, height * .24f), 600)
+        }
+        composeRule.runOnIdle { assertEquals(0, dismisses) }
+        composeRule.onNodeWithTag("host").performTouchInput {
+            swipe(Offset(centerX, height * .08f), Offset(centerX, height * .75f), 400)
+        }
+        composeRule.runOnIdle { assertEquals(1, dismisses) }
+    }
 
     @Test
     fun actualSidePanelContentFollowsDragAndVerticalScrollLocksOutSidePanels() {

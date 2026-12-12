@@ -2,6 +2,12 @@
 
 package com.breakyuna.esjzone.ui.page
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.breakyuna.esjzone.ui.designsystem.selectionFeedback
+import com.breakyuna.esjzone.ui.designsystem.AppDialog
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
+import com.breakyuna.esjzone.ui.designsystem.AppPageTabs
 import com.breakyuna.esjzone.ui.designsystem.wideContentWidth
 import com.breakyuna.esjzone.ui.designsystem.wideListColumns
 import com.breakyuna.esjzone.ui.designsystem.PreserveAdaptiveListAnchor
@@ -15,7 +21,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.breakyuna.esjzone.ui.designsystem.AppRefreshBox
 import androidx.lifecycle.viewModelScope
 
 import android.text.format.DateUtils
@@ -42,8 +48,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -59,10 +63,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import com.breakyuna.esjzone.ui.designsystem.GlobalText as Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import com.breakyuna.esjzone.ui.navigation.AppNavigator
@@ -90,7 +91,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -190,6 +190,7 @@ object HistoryPage : AppDestination {
         var selectedPage by rememberSaveable { mutableIntStateOf(0) }
         var searchOpen by rememberSaveable { mutableStateOf(false) }
         var query by rememberSaveable { mutableStateOf("") }
+        val feedback = LocalHapticFeedback.current
         var localEditing by rememberSaveable { mutableStateOf(false) }
         var localSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
         var pendingLocalDelete by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -237,6 +238,7 @@ object HistoryPage : AppDestination {
             localModel.observe()
             cloudModel.getNovels(forceRefresh = true)
         }
+        val reduced = LocalReduceMotion.current
         LaunchedEffect(selectedPage) {
             if (selectedPage == 0) {
                 cloudEditing = false
@@ -245,7 +247,9 @@ object HistoryPage : AppDestination {
                 localEditing = false
                 localSelected = emptySet()
             }
-            if (pager.currentPage != selectedPage) pager.animateScrollToPage(selectedPage)
+            if (pager.currentPage != selectedPage) {
+                if (reduced) pager.scrollToPage(selectedPage) else pager.animateScrollToPage(selectedPage)
+            }
         }
         LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { selectedPage = it } }
         LaunchedEffect(localRowIds) { localSelected = localSelected.intersect(localRowIds) }
@@ -281,7 +285,7 @@ object HistoryPage : AppDestination {
                                     R.string.bookshelf_selected_header,
                                     if (selectedPage == 0) localSelected.size else cloudSelected.size
                                 ) else stringResource(R.string.history),
-                                style = AppTypography.titleLarge
+                                style = if (localEditing || cloudEditing) AppTypography.titleMedium else AppTypography.headlineSmall
                             )
                             HistoryCloudSyncStatusIndicator(
                                 state = cloudState,
@@ -381,27 +385,12 @@ object HistoryPage : AppDestination {
                         leadingIcon = { Icon(Icons.Filled.Search, null) }
                     )
                 }
-                TabRow(
-                    selectedTabIndex = selectedPage,
-                    containerColor = MaterialTheme.colorScheme.background
-                ) {
-                    Tab(
-                        selected = selectedPage == 0,
-                        onClick = { selectedPage = 0 },
-                        text = { Text(stringResource(R.string.history_local)) },
-                        icon = { Icon(Icons.Filled.AutoStories, null) },
-                        selectedContentColor = MaterialTheme.colorScheme.primary,
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Tab(
-                        selected = selectedPage == 1,
-                        onClick = { selectedPage = 1 },
-                        text = { Text(stringResource(R.string.history_cloud)) },
-                        icon = { Icon(Icons.Filled.CloudSync, null) },
-                        selectedContentColor = MaterialTheme.colorScheme.primary,
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                AppPageTabs(
+                    labels = listOf(stringResource(R.string.history_local), stringResource(R.string.history_cloud)),
+                    selected = selectedPage,
+                    modifier = Modifier.padding(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
+                    position = { pager.currentPage + pager.currentPageOffsetFraction }
+                ) { selectedPage = it }
                 HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
                     if (page == 0) {
                         LocalHistoryContent(
@@ -412,6 +401,7 @@ object HistoryPage : AppDestination {
                             editing = localEditing,
                             selected = localSelected,
                             onToggleSelected = { id ->
+                                feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 localSelected = if (id in localSelected) localSelected - id else localSelected + id
                             },
                             onSelect = { id ->
@@ -420,7 +410,8 @@ object HistoryPage : AppDestination {
                             }
                         )
                     } else {
-                        PullToRefreshBox(
+                        AppRefreshBox(
+                            enabled = !cloudEditing,
                             isRefreshing = cloudState.isSyncing(),
                             onRefresh = { if (!cloudEditing) cloudModel.reload() },
                             modifier = Modifier.fillMaxSize()
@@ -434,6 +425,7 @@ object HistoryPage : AppDestination {
                                 editing = cloudEditing,
                                 selected = cloudSelected,
                                 onToggleSelected = { id ->
+                                    feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     cloudSelected = if (id in cloudSelected) cloudSelected - id else cloudSelected + id
                                 },
                                 onSelect = { id ->
@@ -447,78 +439,50 @@ object HistoryPage : AppDestination {
             }
         }
 
-        if (showCloudDeleteDialog) {
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { if (!cloudModel.deleting) showCloudDeleteDialog = false },
-                title = { Text(stringResource(R.string.history_cloud_delete_title, pendingCloudDelete.size)) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-                        Text(stringResource(
-                            if (cloudDeleteError) R.string.history_cloud_delete_failed else R.string.history_cloud_delete_confirm
-                        ))
-                        if (cloudModel.deleting) CircularProgressIndicator()
-                    }
-                },
-                confirmButton = {
-                    TextButton(enabled = !cloudModel.deleting, onClick = {
-                        if (cloudDeleteError) {
-                            finishCloudEditing()
-                            cloudModel.reload()
-                        } else {
-                            cloudModel.delete(pendingCloudDelete) { deleted ->
-                                pendingCloudDelete = pendingCloudDelete - deleted
-                                cloudSelected = cloudSelected - deleted
-                                if (pendingCloudDelete.isEmpty()) finishCloudEditing()
-                                else cloudDeleteError = true
-                            }
-                        }
-                    }) {
-                        Text(stringResource(
-                            if (cloudDeleteError) R.string.history_cloud_refresh_and_done else R.string.history_cloud_delete_selected
-                        ))
-                    }
-                },
-                dismissButton = {
-                    TextButton(enabled = !cloudModel.deleting, onClick = { showCloudDeleteDialog = false }) {
-                        Text(stringResource(android.R.string.cancel))
+        AppDialog(
+            visible = showCloudDeleteDialog,
+            onDismissRequest = { showCloudDeleteDialog = false },
+            title = stringResource(R.string.history_cloud_delete_title, pendingCloudDelete.size),
+            message = stringResource(if (cloudDeleteError) R.string.history_cloud_delete_failed else R.string.history_cloud_delete_confirm),
+            confirmLabel = stringResource(if (cloudDeleteError) R.string.history_cloud_refresh_and_done else R.string.history_cloud_delete_selected),
+            dismissLabel = stringResource(android.R.string.cancel),
+            destructive = !cloudDeleteError,
+            busy = cloudModel.deleting,
+            onConfirm = {
+                if (cloudDeleteError) {
+                    finishCloudEditing()
+                    cloudModel.reload()
+                } else {
+                    cloudModel.delete(pendingCloudDelete) { deleted ->
+                        pendingCloudDelete = pendingCloudDelete - deleted
+                        cloudSelected = cloudSelected - deleted
+                        if (pendingCloudDelete.isEmpty()) finishCloudEditing()
+                        else cloudDeleteError = true
                     }
                 }
-            )
-        }
+            }
+        )
 
-        if (showLocalDeleteDialog) {
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { if (!deletingLocal) showLocalDeleteDialog = false },
-                title = { Text(stringResource(R.string.history_local_delete_title, pendingLocalDelete.size)) },
-                text = {
-                    Column {
-                        Text(stringResource(R.string.history_local_delete_confirm))
-                        if (localDeleteError) Text(
-                            stringResource(R.string.history_local_delete_failed),
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(enabled = !deletingLocal, onClick = {
-                        deletingLocal = true
-                        localDeleteError = false
-                        localModel.delete(pendingLocalDelete) { succeeded ->
-                            deletingLocal = false
-                            if (succeeded) finishLocalEditing()
-                            else localDeleteError = true
-                        }
-                    }) {
-                        Text(stringResource(R.string.history_local_delete_confirm_action), color = MaterialTheme.colorScheme.error)
-                    }
-                },
-                dismissButton = {
-                    TextButton(enabled = !deletingLocal, onClick = { showLocalDeleteDialog = false }) {
-                        Text(stringResource(android.R.string.cancel))
-                    }
+        AppDialog(
+            visible = showLocalDeleteDialog,
+            onDismissRequest = { showLocalDeleteDialog = false },
+            title = stringResource(R.string.history_local_delete_title, pendingLocalDelete.size),
+            message = stringResource(R.string.history_local_delete_confirm),
+            confirmLabel = stringResource(R.string.history_local_delete_confirm_action),
+            dismissLabel = stringResource(android.R.string.cancel),
+            destructive = true,
+            busy = deletingLocal,
+            error = if (localDeleteError) stringResource(R.string.history_local_delete_failed) else null,
+            onConfirm = {
+                deletingLocal = true
+                localDeleteError = false
+                localModel.delete(pendingLocalDelete) { succeeded ->
+                    deletingLocal = false
+                    if (succeeded) finishLocalEditing()
+                    else localDeleteError = true
                 }
-            )
-        }
+            }
+        )
     }
 }
 
@@ -629,7 +593,6 @@ private fun LocalHistoryContent(
                 ) {
                     adaptiveItems(rows, columns = columns, key = { it.activityId }, contentType = { "history" }) { activity ->
                         LocalHistoryCard(
-                            modifier = Modifier.animateItem(),
                             activity = activity,
                             model = model,
                             onOpen = {
@@ -695,9 +658,10 @@ private fun LocalHistoryCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .selectionFeedback(editing, selected)
             .clip(AppShapes.standard)
             .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                 AppShapes.standard
             )
             .combinedClickable(
@@ -795,7 +759,7 @@ private fun CloudHistoryContent(
                         LaunchedEffect(key) { detailLoader.load(history) }
                         if (detail == null) {
                             CloudHistoryCard(
-                                modifier = Modifier.animateItem(), history = history, coverUrl = "",
+                                history = history, coverUrl = "",
                                 chapterIndex = null, totalChapters = 0,
                                 editing = editing, selected = history.vid in selected,
                                 onLongClick = { onSelect(history.vid) },
@@ -816,7 +780,6 @@ private fun CloudHistoryContent(
                                 }
                             }
                             CloudHistoryCard(
-                                modifier = Modifier.animateItem(),
                                 history = history,
                                 coverUrl = detail.coverUrl,
                                 chapterIndex = chapterIndex.value,
@@ -910,9 +873,10 @@ private fun CloudHistoryCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .selectionFeedback(editing, selected)
             .clip(AppShapes.standard)
             .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                 AppShapes.standard
             )
             .combinedClickable(

@@ -1,5 +1,10 @@
 package com.breakyuna.esjzone.ui.page
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -27,16 +32,17 @@ internal fun NovelFavoriteButton(
 ) {
     val reduced = LocalReduceMotion.current
     val semantics = appSemanticColors()
+    val feedback = LocalHapticFeedback.current
     val container by
         animateColorAsState(
             if (favorite) MaterialTheme.colorScheme.secondaryContainer else semantics.favorite,
-            AppMotion.effectsDefault(),
+            if (reduced) snap() else AppMotion.effectsDefault(),
             label = "FavoriteContainer",
         )
     val foreground by
         animateColorAsState(
             if (favorite) MaterialTheme.colorScheme.onSecondaryContainer else semantics.onFavorite,
-            AppMotion.effectsDefault(),
+            if (reduced) snap() else AppMotion.effectsDefault(),
             label = "FavoriteContent",
         )
     val scale = remember { Animatable(1f) }
@@ -58,10 +64,11 @@ internal fun NovelFavoriteButton(
     }
     Button(
         onClick = {
+            feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             if (!favorite && !reduced) pulse++
             onToggle()
         },
-        modifier = modifier.heightIn(min = AppTouchTarget.minimum),
+        modifier = modifier.heightIn(min = AppTouchTarget.minimum).semantics { selected = favorite },
         shape = AppShapes.standard,
         colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = foreground),
         contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = AppSpacing.sm),

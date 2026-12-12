@@ -1,7 +1,15 @@
 package com.breakyuna.esjzone.ui.screen
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.breakyuna.esjzone.ui.designsystem.InkBookMark
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.breakyuna.esjzone.ui.designsystem.inkLandscape
 import com.breakyuna.esjzone.app.PresentationAccess
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
@@ -9,15 +17,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import com.breakyuna.esjzone.ui.designsystem.GlobalText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import com.breakyuna.esjzone.ui.designsystem.globalStringResource as stringResource
 import androidx.compose.ui.unit.dp
@@ -101,23 +105,26 @@ class LoadingScreen : AppDestination {
 
 /** Shared loading presentation; only LoadingScreen owns session import and navigation. */
 @Composable
-internal fun SessionLoadingContent() {
+internal fun SessionLoadingContent(animateLogo: Boolean = false, onRetry: (() -> Unit)? = null) {
     Box(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding().testTag("session-loading"),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).inkLandscape().safeDrawingPadding().testTag("session-loading"),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.padding(32.dp)
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(32.dp)
         ) {
-            Image(
-                painter = painterResource(R.drawable.esjzone_icon_round),
-                contentDescription = stringResource(R.string.app_name),
-                modifier = Modifier.size(72.dp).clip(CircleShape)
-            )
-            Text(stringResource(R.string.app_name), style = AppTypography.displayMedium)
-            CircularProgressIndicator(strokeWidth = 2.5.dp)
+            InkBookMark(Modifier.size(92.dp), animate = animateLogo)
+            Text(stringResource(R.string.app_name), style = AppTypography.displayMedium,
+                color = MaterialTheme.colorScheme.onBackground)
+            if (onRetry == null) {
+                LinearProgressIndicator(Modifier.fillMaxWidth(.42f))
+            } else {
+                Text(stringResource(R.string.startup_failed), style = AppTypography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+            }
         }
     }
 }

@@ -53,49 +53,49 @@ private val MonochromeDarkColors = darkColorScheme(
     outline = Color(0xFF8A8A8A), outlineVariant = Color(0xFF2A2A2A), scrim = Color(0xFF000000)
 )
 
-/** 墨韵：warm paper neutrals, indigo ink primary and a vermilion seal accent. */
+/** 墨韵：warm paper neutrals, deep teal primary and a vermilion seal accent. */
 private val InkLightColors = lightColorScheme(
-    primary = Color(0xFF3A5BA0), onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFDCE4F6), onPrimaryContainer = Color(0xFF0E2350),
-    inversePrimary = Color(0xFFAFC4FF),
-    secondary = Color(0xFF6B5E4E), onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFEFE6D8), onSecondaryContainer = Color(0xFF2A2116),
-    tertiary = Color(0xFFA0523A), onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFF8DDD3), onTertiaryContainer = Color(0xFF3D1206),
+    primary = Color(0xFF00665F), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFC5EFE4), onPrimaryContainer = Color(0xFF003E3A),
+    inversePrimary = Color(0xFF81DACA),
+    secondary = Color(0xFF465F6B), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFDCEAF0), onSecondaryContainer = Color(0xFF162F3B),
+    tertiary = Color(0xFFB4422D), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFFFDBCF), onTertiaryContainer = Color(0xFF581607),
     error = Color(0xFFBA1A1A), onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002),
-    background = Color(0xFFF7F4EE), onBackground = Color(0xFF1F1D1A),
-    surface = Color(0xFFFFFDF9), onSurface = Color(0xFF1F1D1A),
-    surfaceVariant = Color(0xFFEDE7DC), onSurfaceVariant = Color(0xFF6E675D),
-    surfaceTint = Color(0xFF3A5BA0),
-    inverseSurface = Color(0xFF34312C), inverseOnSurface = Color(0xFFF5F0E8),
-    surfaceDim = Color(0xFFE3DED5), surfaceBright = Color(0xFFFFFDF9),
-    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFAF7F1),
-    surfaceContainer = Color(0xFFF2EEE6), surfaceContainerHigh = Color(0xFFECE7DE),
-    surfaceContainerHighest = Color(0xFFE6E0D6),
-    outline = Color(0xFF8C857A), outlineVariant = Color(0xFFE3DCD0), scrim = Color(0xFF000000)
+    background = Color(0xFFF5F5EF), onBackground = Color(0xFF172925),
+    surface = Color(0xFFFFFFFB), onSurface = Color(0xFF172925),
+    surfaceVariant = Color(0xFFE3EBE6), onSurfaceVariant = Color(0xFF52645F),
+    surfaceTint = Color(0xFF00665F),
+    inverseSurface = Color(0xFF243935), inverseOnSurface = Color(0xFFEDF6EF),
+    surfaceDim = Color(0xFFD6DFDA), surfaceBright = Color(0xFFFFFFFB),
+    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF1F6F1),
+    surfaceContainer = Color(0xFFEAF0EB), surfaceContainerHigh = Color(0xFFE4EBE6),
+    surfaceContainerHighest = Color(0xFFDCE6E0),
+    outline = Color(0xFF71807B), outlineVariant = Color(0xFFD5DFDA), scrim = Color(0xFF000000)
 )
 
 private val InkDarkColors = darkColorScheme(
-    primary = Color(0xFFAFC4FF), onPrimary = Color(0xFF102A5C),
-    primaryContainer = Color(0xFF2A4478), onPrimaryContainer = Color(0xFFDCE4FF),
-    inversePrimary = Color(0xFF3A5BA0),
-    secondary = Color(0xFFD5C6B2), onSecondary = Color(0xFF392F22),
-    secondaryContainer = Color(0xFF50463A), onSecondaryContainer = Color(0xFFF1E3CE),
-    tertiary = Color(0xFFF2B59F), onTertiary = Color(0xFF5A1D0B),
-    tertiaryContainer = Color(0xFF7A3420), onTertiaryContainer = Color(0xFFFFDBCF),
+    primary = Color(0xFF81DACA), onPrimary = Color(0xFF003732),
+    primaryContainer = Color(0xFF134F49), onPrimaryContainer = Color(0xFFA0F2E2),
+    inversePrimary = Color(0xFF00665F),
+    secondary = Color(0xFFB3CDD9), onSecondary = Color(0xFF18323E),
+    secondaryContainer = Color(0xFF304A56), onSecondaryContainer = Color(0xFFD4EAF4),
+    tertiary = Color(0xFFFFAF99), onTertiary = Color(0xFF5C170A),
+    tertiaryContainer = Color(0xFF833220), onTertiaryContainer = Color(0xFFFFDBCF),
     error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF141311), onBackground = Color(0xFFECE6DD),
-    surface = Color(0xFF1F1D1A), onSurface = Color(0xFFECE6DD),
-    surfaceVariant = Color(0xFF3A362F), onSurfaceVariant = Color(0xFFC2BAAE),
-    surfaceTint = Color(0xFFAFC4FF),
-    inverseSurface = Color(0xFFECE6DD), inverseOnSurface = Color(0xFF32302C),
-    surfaceDim = Color(0xFF141311), surfaceBright = Color(0xFF3B3934),
-    surfaceContainerLowest = Color(0xFF0F0E0C), surfaceContainerLow = Color(0xFF1A1916),
-    surfaceContainer = Color(0xFF1F1D1A), surfaceContainerHigh = Color(0xFF292724),
-    surfaceContainerHighest = Color(0xFF34322E),
-    outline = Color(0xFF8F887D), outlineVariant = Color(0xFF403C35), scrim = Color(0xFF000000)
+    background = Color(0xFF0C1515), onBackground = Color(0xFFE4EFEB),
+    surface = Color(0xFF192928), onSurface = Color(0xFFE4EFEB),
+    surfaceVariant = Color(0xFF2D3F3D), onSurfaceVariant = Color(0xFFA9BDB7),
+    surfaceTint = Color(0xFF81DACA),
+    inverseSurface = Color(0xFFE4EFEB), inverseOnSurface = Color(0xFF20332F),
+    surfaceDim = Color(0xFF0C1515), surfaceBright = Color(0xFF374946),
+    surfaceContainerLowest = Color(0xFF081010), surfaceContainerLow = Color(0xFF131F1E),
+    surfaceContainer = Color(0xFF192928), surfaceContainerHigh = Color(0xFF223432),
+    surfaceContainerHighest = Color(0xFF2B403E),
+    outline = Color(0xFF869994), outlineVariant = Color(0xFF334744), scrim = Color(0xFF000000)
 )
 
 /** 樱：soft blush neutrals, sakura primary and a lavender accent. */

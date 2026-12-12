@@ -1,5 +1,10 @@
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.inkLandscape
+import com.breakyuna.esjzone.ui.designsystem.AppShapes
+import com.breakyuna.esjzone.ui.designsystem.AppSpacing
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import com.breakyuna.esjzone.ui.navigation.AppNavKey
 import com.breakyuna.esjzone.ui.navigation.LegacyRoute
 import com.breakyuna.esjzone.ui.navigation.token
@@ -76,7 +81,8 @@ class DownloadedNovelPage(private val url: String) : AppDestination {
             navigationIcon = { BackIconButton { navigator.pop() } }
         ) }) { padding ->
             LazyColumn(Modifier.fillMaxSize().padding(padding).wideContentWidth(),
-                contentPadding = PaddingValues(16.dp)) {
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+                contentPadding = PaddingValues(AppSpacing.lg)) {
                 item {
                     if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (state.failed) {
@@ -85,7 +91,8 @@ class DownloadedNovelPage(private val url: String) : AppDestination {
                     }
                     if (!state.loading && !state.failed && manifest == null) Text(stringResource(R.string.download_empty))
                     if (manifest != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth().clip(AppShapes.prominent).background(MaterialTheme.colorScheme.surface)
+                            .inkLandscape().padding(AppSpacing.lg), horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                             if (resume != null) Button(onClick = { open(resume) }, enabled = !migrating) {
                                 Text(stringResource(if (history != null &&
                                     NovelDownloadStore.chapterKey(history.chapterUrl) == NovelDownloadStore.chapterKey(resume.url))
@@ -109,13 +116,16 @@ class DownloadedNovelPage(private val url: String) : AppDestination {
                     }
                 }
                 items(records, key = { NovelDownloadStore.chapterKey(it.url) }) { record ->
-                    Row(Modifier.fillMaxWidth().clickable(enabled = !migrating && (record.bodyAvailable || record.downloaded)) {
+                    Row(Modifier.fillMaxWidth().clip(AppShapes.compact)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable(enabled = !migrating && (record.bodyAvailable || record.downloaded)) {
                         open(record)
-                    }.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    }.padding(AppSpacing.md), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(record.name, Modifier.weight(1f), color = if (record.bodyAvailable || record.downloaded)
                             MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(stringResource(if (record.downloaded) R.string.local_downloaded else if (record.bodyAvailable)
-                            R.string.local_text_saved else R.string.local_not_downloaded), style = MaterialTheme.typography.labelSmall)
+                            R.string.local_text_saved else R.string.local_not_downloaded), style = MaterialTheme.typography.labelSmall,
+                            color = if (record.downloaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

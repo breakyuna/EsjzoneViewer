@@ -1,5 +1,7 @@
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.AppDialog
+import com.breakyuna.esjzone.ui.designsystem.inkLandscape
 import com.breakyuna.esjzone.ui.designsystem.AppMotion
 import com.breakyuna.esjzone.ui.designsystem.rememberMotionActive
 import com.breakyuna.esjzone.ui.designsystem.appUsesWideLayout
@@ -14,7 +16,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
@@ -46,7 +46,6 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -84,10 +83,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.graphics.Color
@@ -100,7 +95,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import com.breakyuna.esjzone.R
@@ -164,21 +158,16 @@ object ReadingStatisticsPage : AppDestination {
         val incognitoDescription = stringResource(R.string.reading_stats_incognito)
         LaunchedEffect(Unit) { model.observe() }
 
-        if (confirmClear) {
-            AlertDialog(
-                onDismissRequest = { confirmClear = false },
-                title = { Text(stringResource(R.string.reading_stats_clear)) },
-                text = { Text(stringResource(R.string.reading_stats_clear_message)) },
-                confirmButton = {
-                    TextButton(onClick = { confirmClear = false; model.clear() }) {
-                        Text(stringResource(R.string.clear))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) }
-                }
-            )
-        }
+        AppDialog(
+            visible = confirmClear,
+            onDismissRequest = { confirmClear = false },
+            title = stringResource(R.string.reading_stats_clear),
+            message = stringResource(R.string.reading_stats_clear_message),
+            confirmLabel = stringResource(R.string.clear),
+            dismissLabel = stringResource(R.string.cancel),
+            destructive = true,
+            onConfirm = { confirmClear = false; model.clear() }
+        )
 
         Scaffold(topBar = {
             TopAppBar(
@@ -364,67 +353,37 @@ private fun StatisticsLayout(modifier: Modifier, panels: List<@Composable () -> 
 @Composable
 private fun StatisticsOverview(summary: ReadingStatisticsSummary) {
     val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cardMinHeight = ((maxWidth - AppSpacing.md) / 2 * .54f).coerceIn(96.dp, 144.dp)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
-            Row(
-                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
-            ) {
-                OverviewStatCard(
-                    stringResource(R.string.reading_stats_today), formatOverviewDuration(summary.todayMs),
-                    cardMinHeight, Modifier.weight(1f).fillMaxHeight()
-                )
-                OverviewStatCard(
-                    stringResource(R.string.reading_stats_week), formatOverviewDuration(summary.weekMs),
-                    cardMinHeight, Modifier.weight(1f).fillMaxHeight()
-                )
-            }
-            Row(
-                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
-            ) {
-                OverviewStatCard(
-                    stringResource(R.string.reading_stats_total), formatOverviewDuration(summary.totalMs),
-                    cardMinHeight, Modifier.weight(1f).fillMaxHeight()
-                )
-                OverviewStatCard(
-                    stringResource(R.string.reading_stats_streak), stringResource(R.string.reading_stats_days, summary.streakDays),
-                    cardMinHeight, Modifier.weight(1f).fillMaxHeight(), accent = true
-                )
-            }
-            if (summary.totalMs == 0L) {
-                Text(stringResource(R.string.reading_stats_empty), style = AppTypography.bodySmall,
-                    color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = AppSpacing.xs))
-            }
+    Column(
+        Modifier.fillMaxWidth().clip(AppShapes.prominent).background(colors.surface)
+            .inkLandscape().padding(AppSpacing.xl),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.lg)
+    ) {
+        Column(Modifier.semantics(mergeDescendants = true) {}) {
+            Text(stringResource(R.string.reading_stats_today), style = AppTypography.labelLarge,
+                color = colors.onSurfaceVariant)
+            Text(formatOverviewDuration(summary.todayMs), style = AppTypography.displayLarge, color = colors.primary)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+            OverviewStatCard(stringResource(R.string.reading_stats_week),
+                formatOverviewDuration(summary.weekMs), Modifier.weight(1f))
+            OverviewStatCard(stringResource(R.string.reading_stats_total),
+                formatOverviewDuration(summary.totalMs), Modifier.weight(1f))
+            OverviewStatCard(stringResource(R.string.reading_stats_streak),
+                stringResource(R.string.reading_stats_days, summary.streakDays), Modifier.weight(1f), accent = true)
+        }
+        if (summary.totalMs == 0L) {
+            Text(stringResource(R.string.reading_stats_empty), style = AppTypography.bodySmall,
+                color = colors.onSurfaceVariant)
         }
     }
 }
 
 @Composable
-private fun OverviewStatCard(label: String, value: String, minHeight: Dp, modifier: Modifier = Modifier, accent: Boolean = false) {
-    val colors = MaterialTheme.colorScheme
-    val accentColor = if (colors.surface.luminance() < .5f) Color(0xFFFFB1C6) else Color(0xFFB03061)
-    val numberColor = if (accent) accentColor else colors.onSurface
-    val unitColor = if (accent) accentColor else colors.onSurfaceVariant
-    val styledValue = remember(value, numberColor, unitColor) {
-        buildAnnotatedString {
-            value.forEach { character ->
-                val isNumber = character.isDigit()
-                withStyle(SpanStyle(
-                    color = if (isNumber) numberColor else unitColor,
-                    fontWeight = if (isNumber) FontWeight.Bold else FontWeight.Normal
-                )) { append(character) }
-            }
-        }
-    }
-    Column(
-        modifier.heightIn(min = minHeight).clip(AppShapes.prominent).background(colors.surface)
-            .padding(AppSpacing.lg).semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
-    ) {
-        Text(label, style = AppTypography.bodyMedium, color = colors.onSurfaceVariant)
-        Text(styledValue, style = AppTypography.headlineSmall.copy(fontWeight = FontWeight.Normal))
+private fun OverviewStatCard(label: String, value: String, modifier: Modifier, accent: Boolean = false) {
+    Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+        Text(label, style = AppTypography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = AppTypography.titleSmall,
+            color = if (accent) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -448,7 +407,7 @@ private fun StatisticsPanel(
             .background(MaterialTheme.colorScheme.surface).padding(AppSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.lg)
     ) {
-        Text(title, style = AppTypography.labelLarge, modifier = Modifier.semantics { heading() })
+        Text(title, style = AppTypography.titleMedium, modifier = Modifier.semantics { heading() })
         content()
     }
 }
@@ -666,7 +625,7 @@ private fun StatCard(content: @Composable androidx.compose.foundation.layout.Col
 
 @Composable
 private fun StatSectionTitle(title: String) {
-    Text(title, style = AppTypography.labelLarge, modifier = Modifier.semantics { heading() })
+    Text(title, style = AppTypography.titleMedium, modifier = Modifier.semantics { heading() })
 }
 
 @Composable

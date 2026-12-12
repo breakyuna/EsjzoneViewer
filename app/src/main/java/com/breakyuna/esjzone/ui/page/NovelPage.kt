@@ -1,4 +1,8 @@
 package com.breakyuna.esjzone.ui.page
+import com.breakyuna.esjzone.ui.designsystem.contentArrival
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
+import androidx.compose.animation.core.snap
+import com.breakyuna.esjzone.ui.designsystem.AppDialog
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.platform.testTag
 import com.breakyuna.esjzone.ui.designsystem.AppLayout
@@ -611,7 +615,7 @@ internal fun NovelDetailLayout(
             .collect { reportHeroScrolledAway(it) }
     }
     val horizontalPadding = when (metrics.sizeClass) {
-        AppWindowSizeClass.Compact -> AppSpacing.sm
+        AppWindowSizeClass.Compact -> AppSpacing.lg
         AppWindowSizeClass.Medium -> AppSpacing.md
         AppWindowSizeClass.Expanded -> AppSpacing.lg
     }
@@ -810,76 +814,67 @@ private fun novelDetailItems(
                 }
             }
         }
-        if (detailed.tags.isNotEmpty()) {
-            item(key = "detail-tags", contentType = "novel-tags") {
-                RebuiltNovelTags(
-                    tags = detailed.tags,
-                    onTagClick = { tag -> navigator.pushIfNotCurrent(SearchPage(tag)) }
-                )
-            }
-        }
-
         item(key = "detail-actions", contentType = "novel-actions") {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
             ) {
+                Button(
+                    enabled = targetChapter != null,
+                    onClick = {
+                        targetChapter?.let { chapter ->
+                            if (chapter.isExternal) {
+                                openExternal(context, EsjzoneUrls.resolve(chapter.url))
+                            } else {
+                                navigator.pushIfNotCurrent(
+                                    ChapterPage(
+                                        novelId = detailed.id(),
+                                        chapter = chapter,
+                                        history = history,
+                                        chapterOrder = orderedChapters,
+                                        chapterOrderComplete = detailed.chapterOrderComplete,
+                                        novelName = detailed.name,
+                                        novelUrl = detailed.url,
+                                        novelCoverUrl = detailed.coverUrl,
+                                        resumeChapterProgress = localReading?.chapterProgress
+                                            ?.takeIf { localChapter != null &&
+                                                EsjzoneUrls.canonicalPageKey(chapter.url) ==
+                                                EsjzoneUrls.canonicalPageKey(localChapter.url) }
+                                    )
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 54.dp),
+                    shape = AppShapes.pill,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f),
+                        disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.38f)
+                    ),
+                    contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = AppSpacing.sm)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                        contentDescription = null,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = stringResource(
+                            if (hasHistory) R.string.continue_reading else R.string.start_reading
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                 ) {
-                    Button(
-                        enabled = targetChapter != null,
-                        onClick = {
-                            targetChapter?.let { chapter ->
-                                if (chapter.isExternal) {
-                                    openExternal(context, EsjzoneUrls.resolve(chapter.url))
-                                } else {
-                                    navigator.pushIfNotCurrent(
-                                        ChapterPage(
-                                            novelId = detailed.id(),
-                                            chapter = chapter,
-                                            history = history,
-                                            chapterOrder = orderedChapters,
-                                            chapterOrderComplete = detailed.chapterOrderComplete,
-                                            novelName = detailed.name,
-                                            novelUrl = detailed.url,
-                                            novelCoverUrl = detailed.coverUrl,
-                                            resumeChapterProgress = localReading?.chapterProgress
-                                                ?.takeIf { localChapter != null &&
-                                                    EsjzoneUrls.canonicalPageKey(chapter.url) ==
-                                                    EsjzoneUrls.canonicalPageKey(localChapter.url) }
-                                        )
-                                    )
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = AppTouchTarget.minimum),
-                        shape = AppShapes.standard,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f),
-                            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.38f)
-                        ),
-                        contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = AppSpacing.sm)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
-                            contentDescription = null,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Spacer(modifier = Modifier.width(7.dp))
-                        Text(
-                            text = stringResource(
-                                if (hasHistory) R.string.continue_reading else R.string.start_reading
-                            ),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                     NovelFavoriteButton(
                         favorite = favorite,
                         pending = favoritePending,
@@ -887,11 +882,6 @@ private fun novelDetailItems(
                         onToggle = onToggleFavorite,
                         modifier = Modifier.weight(1f)
                     )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-                ) {
                     NovelDownloadActions(
                         novel = detailed,
                         authorization = authorization,
@@ -900,20 +890,14 @@ private fun novelDetailItems(
                         onExportTxt = onExportTxt,
                         onExportEpub = onExportEpub,
                         removedRemotely = removedRemotely,
-                        modifier = if (detailed.forumUrl.isBlank()) {
-                            Modifier.fillMaxWidth()
-                        } else {
-                            Modifier.weight(1f)
-                        }
+                        modifier = Modifier.weight(1f)
                     )
                     if (detailed.forumUrl.isNotBlank()) {
                         OutlinedButton(
                             onClick = {
                                 openSystemBrowser(context, EsjzoneUrls.resolve(detailed.forumUrl))
                             },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = AppTouchTarget.minimum),
+                            modifier = Modifier.size(AppTouchTarget.minimum),
                             shape = AppShapes.standard,
                             contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = AppSpacing.sm)
                         ) {
@@ -922,15 +906,18 @@ private fun novelDetailItems(
                                 contentDescription = stringResource(R.string.novel_open_forum),
                                 modifier = Modifier.size(19.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.novel_open_forum),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     }
                 }
+            }
+        }
+
+        if (detailed.tags.isNotEmpty()) {
+            item(key = "detail-tags", contentType = "novel-tags") {
+                RebuiltNovelTags(
+                    tags = detailed.tags,
+                    onTagClick = { tag -> navigator.pushIfNotCurrent(SearchPage(tag)) }
+                )
             }
         }
 
@@ -1128,7 +1115,7 @@ private fun novelDetailItems(
                         )
                     }
                 } == true
-                Box(Modifier.animateItem(
+                Box(if (LocalReduceMotion.current) Modifier else Modifier.animateItem(
                     fadeInSpec = tween(AppMotion.quick),
                     placementSpec = null,
                     fadeOutSpec = tween(AppMotion.quick)
@@ -1576,6 +1563,7 @@ private fun NovelDownloadActions(
     var progress by remember(novel.url) { mutableStateOf<DownloadProgress?>(null) }
     var requestedWorkId by rememberSaveable(novel.url) { mutableStateOf<String?>(null) }
     var deletingDownload by remember(novel.url) { mutableStateOf(false) }
+    var deleteFailed by remember(novel.url) { mutableStateOf(false) }
     var showDeleteDownloadDialog by rememberSaveable(novel.url) { mutableStateOf(false) }
     var showChapterSelection by rememberSaveable(novel.url) { mutableStateOf(false) }
     var selectedChapterUrls by rememberSaveable(novel.url, stateSaver = DownloadChapterSelectionSaver) {
@@ -1775,15 +1763,22 @@ private fun NovelDownloadActions(
 
     fun deleteDownload() {
         if (downloading || deletingDownload || downloaded == null) return
-        showDeleteDownloadDialog = false
+        deleteFailed = false
         deletingDownload = true
         downloadScope.launch {
-            val deleted = withContext(Dispatchers.IO) {
-                PresentationAccess.downloads.delete(novel.url)
+            val deleted = try {
+                withContext(Dispatchers.IO) { PresentationAccess.downloads.delete(novel.url) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                false
+            } finally {
+                deletingDownload = false
             }
-            onDownloadedChange(null)
-            deletingDownload = false
+            deleteFailed = !deleted
             if (deleted) {
+                showDeleteDownloadDialog = false
+                onDownloadedChange(null)
                 Toast.makeText(
                     context,
                     context.getString(R.string.novel_download_deleted, novel.name),
@@ -1799,11 +1794,25 @@ private fun NovelDownloadActions(
         shape = AppShapes.standard,
         contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = AppSpacing.sm)
     ) {
-        Icon(
-            imageVector = if (downloaded?.chaptersSaved == true) Icons.Filled.DownloadDone else Icons.Filled.Download,
-            contentDescription = stringResource(R.string.novel_download),
-            modifier = Modifier.size(19.dp)
-        )
+        if (downloading) {
+            val current = progress
+            if (current != null && current.total > 0) {
+                val fraction = current.animatedFraction()
+                CircularProgressIndicator(
+                    progress = { fraction.value }, modifier = Modifier.size(19.dp), strokeWidth = 2.dp
+                )
+            } else if (!LocalReduceMotion.current) {
+                CircularProgressIndicator(modifier = Modifier.size(19.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Filled.Download, null, modifier = Modifier.size(19.dp))
+            }
+        } else {
+            Icon(
+                imageVector = if (downloaded?.chaptersSaved == true) Icons.Filled.DownloadDone else Icons.Filled.Download,
+                contentDescription = stringResource(R.string.novel_download),
+                modifier = Modifier.size(19.dp)
+            )
+        }
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = if (downloading) {
@@ -1905,6 +1914,7 @@ private fun NovelDownloadActions(
             onPauseDownload = ::pauseDownload,
             onDeleteDownload = {
                 if (!downloading && !deletingDownload && downloaded != null) {
+                    deleteFailed = false
                     showDeleteDownloadDialog = true
                 }
             },
@@ -1944,33 +1954,24 @@ private fun NovelDownloadActions(
         )
     }
 
-    if (showDeleteDownloadDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!deletingDownload) showDeleteDownloadDialog = false },
-            title = { Text(stringResource(R.string.novel_download_delete_title)) },
-            text = { Text(stringResource(R.string.novel_download_delete_message, novel.name)) },
-            confirmButton = {
-                TextButton(
-                    onClick = ::deleteDownload,
-                    enabled = !downloading && !deletingDownload
-                ) {
-                    Text(stringResource(R.string.remove))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showDeleteDownloadDialog = false },
-                    enabled = !deletingDownload
-                ) {
-                    Text(stringResource(R.string.close))
-                }
-            }
-        )
-    }
+    AppDialog(
+        visible = showDeleteDownloadDialog,
+        onDismissRequest = { showDeleteDownloadDialog = false },
+        title = stringResource(R.string.novel_download_delete_title),
+        message = stringResource(R.string.novel_download_delete_message, novel.name),
+        confirmLabel = stringResource(R.string.remove),
+        dismissLabel = stringResource(R.string.close),
+        destructive = true,
+        busy = deletingDownload,
+        error = if (deleteFailed) stringResource(R.string.download_delete_failed) else null,
+        confirmEnabled = !downloading && downloaded != null,
+        onConfirm = ::deleteDownload
+    )
 
     if (showCommonPasswordDialog && !removedRemotely) {
         var passwordInput by rememberSaveable(novel.url) { mutableStateOf(downloaded?.commonPassword.orEmpty()) }
         AlertDialog(
+            modifier = Modifier.contentArrival(),
             onDismissRequest = { if (!batchUnlocking) showCommonPasswordDialog = false },
             title = { Text(stringResource(R.string.novel_download_common_password_title)) },
             text = {
@@ -2016,6 +2017,7 @@ private fun NovelDownloadActions(
         val record = unlockingRecord!!
 
         AlertDialog(
+            modifier = Modifier.contentArrival(),
             onDismissRequest = {
                 if (!unlocking) unlockingRecord = null
             },
@@ -2148,6 +2150,7 @@ private fun NovelDownloadSheet(
     val pendingImages = manifest?.pendingImageChapterCount ?: 0
     val total = novel.chapterList.orderedChapters.size
     val actualTotal = manifest?.chapters?.size?.takeIf { it > 0 } ?: total
+    val closeThen = rememberSheetClose(sheetState)
     val metrics = rememberAppAdaptiveMetrics()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -2175,7 +2178,7 @@ private fun NovelDownloadSheet(
                     style = AppTypography.titleMedium,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                IconButton(onClick = { closeThen(onDismiss) }, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = stringResource(R.string.close)
@@ -2211,9 +2214,9 @@ private fun NovelDownloadSheet(
                                 style = AppTypography.titleMedium
                             )
                             if (current.total > 0) {
+                                val fraction = current.animatedFraction()
                                 androidx.compose.material3.LinearProgressIndicator(
-                                    progress = (current.completed.toFloat() / current.total.toFloat())
-                                        .coerceIn(0f, 1f),
+                                    progress = { fraction.value },
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 current.chapterName.takeIf(String::isNotBlank)?.let {
@@ -2498,7 +2501,7 @@ private fun NovelDownloadSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
-                        onClick = onExportTxt,
+                        onClick = { closeThen(onExportTxt) },
                         modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                         shape = AppShapes.standard
                     ) {
@@ -2507,7 +2510,7 @@ private fun NovelDownloadSheet(
                         Text(stringResource(R.string.novel_export_txt))
                     }
                     OutlinedButton(
-                        onClick = onExportEpub,
+                        onClick = { closeThen(onExportEpub) },
                         modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                         shape = AppShapes.standard
                     ) {
@@ -2522,6 +2525,36 @@ private fun NovelDownloadSheet(
     }
 }
 
+@Composable
+private fun DownloadProgress.animatedFraction() = key(total) {
+    animateFloatAsState(
+        targetValue = (completed.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f),
+        animationSpec = if (LocalReduceMotion.current || completed == 0) snap() else tween(AppMotion.short),
+        label = "ChapterDownload"
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun rememberSheetClose(state: SheetState): (() -> Unit) -> Unit {
+    val scope = rememberCoroutineScope()
+    val reduced = LocalReduceMotion.current
+    var closing by remember(state) { mutableStateOf(false) }
+    return { action ->
+        if (!closing) {
+            closing = true
+            if (reduced) action() else scope.launch {
+                try {
+                    state.hide()
+                    if (!state.isVisible) action()
+                } finally {
+                    closing = false
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NovelMoreActionsSheet(
@@ -2530,7 +2563,9 @@ private fun NovelMoreActionsSheet(
     onOpenSource: () -> Unit,
     onOpenForum: (String) -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val closeThen = rememberSheetClose(sheetState)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2543,12 +2578,12 @@ private fun NovelMoreActionsSheet(
                 style = AppTypography.titleMedium,
                 modifier = Modifier.padding(bottom = 6.dp)
             )
-            TextButton(onClick = onOpenSource, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = { closeThen(onOpenSource) }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.novel_open_source), modifier = Modifier.weight(1f))
             }
             detailed?.forumUrl?.takeIf(String::isNotBlank)?.let { forumUrl ->
                 TextButton(
-                    onClick = { onOpenForum(forumUrl) },
+                    onClick = { closeThen { onOpenForum(forumUrl) } },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(stringResource(R.string.novel_open_forum), modifier = Modifier.weight(1f))

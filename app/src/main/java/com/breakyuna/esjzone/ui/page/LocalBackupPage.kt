@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.AppDialog
+import androidx.compose.foundation.background
 import com.breakyuna.esjzone.ui.navigation.AppNavigator
 import android.content.Context
 import android.net.Uri
@@ -224,7 +226,7 @@ object LocalBackupPage : AppDestination {
         val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) model.run(context, uri, pendingScope, pendingNames.map { BackupCategory.valueOf(it) }.toSet(), true)
         }
-        Scaffold(snackbarHost = { SnackbarHost(snackbarHost) }, topBar = { TopAppBar(title = { Text(stringResource(R.string.settings_backup), style = AppTypography.titleMedium) },
+        Scaffold(snackbarHost = { SnackbarHost(snackbarHost) }, topBar = { TopAppBar(title = { Text(stringResource(R.string.settings_backup), style = AppTypography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background), navigationIcon = {
             IconButton(enabled = !state.busy, onClick = { navigator.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.reading_stats_back)) }
         }) }) { padding ->
@@ -257,7 +259,9 @@ object LocalBackupPage : AppDestination {
                             pair.forEach { category ->
                                 val checked = category.name in selectedNames
                                 Row(
-                                    Modifier.weight(1f).heightIn(min = 48.dp)
+                                    Modifier.weight(1f).padding(AppSpacing.xxs).heightIn(min = 48.dp)
+                                        .background(if (checked) MaterialTheme.colorScheme.primaryContainer
+                                            else MaterialTheme.colorScheme.surfaceContainerLow, AppShapes.compact)
                                         .toggleable(value = checked, enabled = !state.busy, role = Role.Checkbox) {
                                             selectedNames = if (it) selectedNames + category.name else selectedNames - category.name
                                         }.padding(horizontal = AppSpacing.sm),
@@ -273,11 +277,11 @@ object LocalBackupPage : AppDestination {
                     }
                     Row(Modifier.fillMaxWidth().padding(AppSpacing.sm),
                         horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-                        OutlinedButton(modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = AppShapes.compact,
+                        OutlinedButton(modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = AppShapes.pill,
                             enabled = !state.busy && selectedNames.isNotEmpty(), onClick = { confirmImport = true }) {
                             Text(stringResource(R.string.backup_import))
                         }
-                        Button(modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = AppShapes.compact,
+                        Button(modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = AppShapes.pill,
                             enabled = !state.busy && selectedNames.isNotEmpty(), onClick = {
                                 pendingNames = selectedNames; pendingScope = scope
                                 create.launch(BackupFileNames.manual())
@@ -328,34 +332,51 @@ object LocalBackupPage : AppDestination {
 
             }
         }
-        if (deleteArchive != null) AlertDialog(onDismissRequest = { deleteArchive = null },
-            title = { Text(stringResource(R.string.backup_delete)) },
-            text = { Text(stringResource(R.string.backup_delete_confirm)) },
-            confirmButton = { TextButton(enabled = !state.busy, onClick = {
+        AppDialog(
+            visible = deleteArchive != null,
+            onDismissRequest = { deleteArchive = null },
+            title = stringResource(R.string.backup_delete),
+            message = stringResource(R.string.backup_delete_confirm),
+            confirmLabel = stringResource(R.string.backup_delete),
+            dismissLabel = stringResource(android.R.string.cancel),
+            destructive = true,
+            confirmEnabled = !state.busy,
+            onConfirm = {
                 val path = deleteArchive
                 deleteArchive = null
                 if (path != null) state.archives.firstOrNull { it.absolutePath == path }?.let(model::deleteArchive)
-            }) { Text(stringResource(R.string.backup_delete), color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { deleteArchive = null }) { Text(stringResource(android.R.string.cancel)) } })
-        if (restoreArchive != null) AlertDialog(onDismissRequest = { restoreArchive = null },
-            title = { Text(stringResource(R.string.backup_import)) },
-            text = { Text(importMessage) },
-            confirmButton = { TextButton(onClick = {
+            }
+        )
+        AppDialog(
+            visible = restoreArchive != null,
+            onDismissRequest = { restoreArchive = null },
+            title = stringResource(R.string.backup_import),
+            message = importMessage,
+            confirmLabel = stringResource(android.R.string.ok),
+            dismissLabel = stringResource(android.R.string.cancel),
+            confirmEnabled = selectedNames.isNotEmpty(),
+            onConfirm = {
                 val path = restoreArchive
                 restoreArchive = null
                 if (path != null) state.archives.firstOrNull { it.absolutePath == path }?.let { file ->
                     model.run(context, null, scope, selectedNames.map { BackupCategory.valueOf(it) }.toSet(), true, file)
                 }
-            }, enabled = selectedNames.isNotEmpty()) { Text(stringResource(android.R.string.ok)) } },
-            dismissButton = { TextButton(onClick = { restoreArchive = null }) { Text(stringResource(android.R.string.cancel)) } })
-        if (confirmImport) AlertDialog(onDismissRequest = { confirmImport = false },
-            title = { Text(stringResource(R.string.backup_import)) },
-            text = { Text(importMessage) },
-            confirmButton = { TextButton(onClick = {
-                confirmImport = false; pendingNames = selectedNames; pendingScope = scope
+            }
+        )
+        AppDialog(
+            visible = confirmImport,
+            onDismissRequest = { confirmImport = false },
+            title = stringResource(R.string.backup_import),
+            message = importMessage,
+            confirmLabel = stringResource(android.R.string.ok),
+            dismissLabel = stringResource(android.R.string.cancel),
+            onConfirm = {
+                confirmImport = false
+                pendingNames = selectedNames
+                pendingScope = scope
                 openBackup.launch(arrayOf("application/zip", "application/octet-stream"))
-            }) { Text(stringResource(android.R.string.ok)) } },
-            dismissButton = { TextButton(onClick = { confirmImport = false }) { Text(stringResource(android.R.string.cancel)) } })
+            }
+        )
     }
 }
 

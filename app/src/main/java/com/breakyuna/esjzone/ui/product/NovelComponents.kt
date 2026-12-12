@@ -1,5 +1,9 @@
 package com.breakyuna.esjzone.ui.product
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.background
+import androidx.compose.material3.HorizontalDivider
+import com.breakyuna.esjzone.ui.designsystem.bookSpine
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -86,6 +89,7 @@ fun NovelCover(model: NovelCoverModel, modifier: Modifier = Modifier, shape: Sha
             )
             .clip(shape)
             .border(AppLayout.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), shape)
+            .bookSpine()
     )
 }
 
@@ -144,7 +148,7 @@ fun NovelMetric(
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             metric.value,
-            style = AppTypography.labelLarge,
+            style = AppTypography.titleSmall,
             color = valueColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -254,81 +258,67 @@ fun NovelHero(
 ) {
     val coverUrl = (novel.cover.model as? String).orEmpty()
     val coverState = novel.cover.state ?: CoverState.Unknown
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = AppShapes.prominent,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier.fillMaxWidth().clip(AppShapes.prominent).background(colors.surface),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        AppCoverBackdrop(
-            coverUrl = coverUrl,
-            coverState = coverState,
-            initialImage = novel.cover.initialImage,
-            backgroundModifier = backgroundModifier,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = foregroundModifier
-                    .fillMaxWidth()
-                    .padding(AppSpacing.lg),
-                horizontalArrangement = Arrangement.spacedBy(AppSpacing.md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                NovelCover(
-                    novel.cover,
-                    Modifier.then(coverModifier).width(104.dp).then(
-                        if (onCoverClick != null) Modifier.clickable(onClick = onCoverClick) else Modifier
-                    ),
-                    shape = AppShapes.cover
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            AppCoverBackdrop(
+                coverUrl = coverUrl,
+                coverState = coverState,
+                initialImage = novel.cover.initialImage,
+                backgroundModifier = backgroundModifier,
+                modifier = Modifier.fillMaxWidth().height(146.dp)
+            ) {}
+            NovelCover(
+                novel.cover,
+                Modifier.padding(top = AppSpacing.lg).then(coverModifier).width(122.dp).then(
+                    if (onCoverClick != null) Modifier.clickable(onClick = onCoverClick) else Modifier
                 )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(if (animateContentArrival) Modifier.contentArrival(novel.id, delayMillis = 80) else Modifier)
-                        .heightIn(min = 148.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+            )
+            if (novel.metadata.tags.isNotEmpty()) {
+                Row(
+                    Modifier.align(Alignment.TopEnd).padding(AppSpacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                        Text(
-                            novel.title,
-                            modifier = titleModifier,
-                            style = AppTypography.titleLarge,
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        NovelMetadata(
-                            novel.metadata,
-                            showMetrics = false,
-                            authorModifier = authorModifier,
-                            primaryTextColor = Color.White.copy(alpha = 0.88f),
-                            mutedTextColor = Color.White.copy(alpha = 0.78f)
-                        )
-                    }
-                    if (novel.metadata.metrics.isNotEmpty() || (actionLabel != null && onAction != null)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                            if (novel.metadata.metrics.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.lg)
-                                ) {
-                                    novel.metadata.metrics.forEach {
-                                        NovelMetric(
-                                            it,
-                                            valueColor = Color.White,
-                                            labelColor = Color.White.copy(alpha = 0.72f)
-                                        )
-                                    }
-                                }
-                            }
-                            if (actionLabel != null && onAction != null) {
-                                androidx.compose.material3.TextButton(onClick = onAction) {
-                                    Text(actionLabel, color = Color.White)
-                                }
-                            }
-                        }
+                    novel.metadata.tags.forEach { tag ->
+                        Text(tag.label, color = appAdultColors().content, style = AppTypography.labelMedium,
+                            modifier = Modifier.background(appAdultColors().container, AppShapes.compact)
+                                .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs))
                     }
                 }
+            }
+        }
+        Column(
+            modifier = foregroundModifier.fillMaxWidth()
+                .then(if (animateContentArrival) Modifier.contentArrival(novel.id, delayMillis = 80) else Modifier)
+                .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+        ) {
+            Text(
+                novel.title, modifier = titleModifier, style = AppTypography.headlineSmall,
+                color = colors.onSurface, textAlign = TextAlign.Center
+            )
+            novel.metadata.author?.let {
+                Text(it, modifier = authorModifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.sm),
+                    style = AppTypography.labelLarge, color = colors.primary, textAlign = TextAlign.Center)
+            }
+            novel.metadata.description?.let {
+                Text(it, style = AppTypography.bodySmall, color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center)
+            }
+            if (novel.metadata.metrics.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(vertical = AppSpacing.sm), color = colors.outlineVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    novel.metadata.metrics.forEach { metric ->
+                        NovelMetric(metric, modifier = Modifier.weight(1f), valueColor = colors.primary)
+                    }
+                }
+            }
+            if (actionLabel != null && onAction != null) {
+                androidx.compose.material3.TextButton(onClick = onAction) { Text(actionLabel) }
             }
         }
     }

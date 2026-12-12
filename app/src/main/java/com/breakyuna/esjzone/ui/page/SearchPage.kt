@@ -7,7 +7,7 @@ import com.breakyuna.esjzone.ui.designsystem.PreserveAdaptiveListAnchor
 import com.breakyuna.esjzone.ui.designsystem.adaptiveItems
 import com.breakyuna.esjzone.network.cancellablePageRequest
 
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.breakyuna.esjzone.ui.designsystem.AppRefreshBox
 import androidx.lifecycle.viewModelScope
 
 import androidx.compose.foundation.layout.Arrangement
@@ -138,7 +138,8 @@ class SearchPage(private val keyword: String, originNovelKey: String? = null) : 
             },
             containerColor = MaterialTheme.colorScheme.background
         ) { padding ->
-            PullToRefreshBox(
+            AppRefreshBox(
+                enabled = activeQuery.isNotBlank(),
                 isRefreshing = model.isRefreshing,
                 onRefresh = {
                     activeQuery.takeIf { it.isNotBlank() }?.let { model.refresh(it, category, sort) }
@@ -241,7 +242,6 @@ fun DiscoverySearchResults(
                     contentType = { "novel" }
                 ) { novel ->
                     DiscoveryNovelCard(
-                        modifier = Modifier.animateItem(),
                         novel = novel,
                         onClick = { navigator.pushIfNotCurrent(NovelPage(novel)) }
                     )

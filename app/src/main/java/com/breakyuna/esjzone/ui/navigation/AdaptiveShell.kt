@@ -2,12 +2,14 @@
 
 package com.breakyuna.esjzone.ui.navigation
 
+import androidx.compose.foundation.layout.heightIn
+import com.breakyuna.esjzone.ui.designsystem.AppShapes
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.core.snap
 import androidx.compose.material3.ripple
 import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
 import com.breakyuna.esjzone.ui.designsystem.AppMotion
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -45,7 +47,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.MaterialTheme
@@ -427,14 +428,14 @@ internal fun TabSwitchLayers(
                 val alpha = transition.animateFloat(
                     transitionSpec = {
                         if (reduced) snap()
-                        else tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                        else tween(AppMotion.tabSwitch, easing = AppMotion.standardEasing)
                     },
                     label = "${tabId.name}TabAlpha"
                 ) { targetTab -> if (targetTab == tabId) 1f else 0f }
                 val horizontalOffset = transition.animateFloat(
                     transitionSpec = {
                         if (reduced) snap()
-                        else tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                        else tween(AppMotion.tabSwitch, easing = AppMotion.standardEasing)
                     },
                     label = "${tabId.name}TabOffset"
                 ) { targetTab ->
@@ -454,6 +455,8 @@ internal fun TabSwitchLayers(
                     content(tabId, active, Modifier.graphicsLayer {
                         this.alpha = alpha.value
                         translationX = horizontalOffset.value.dp.toPx()
+                        scaleX = .975f + .025f * alpha.value
+                        scaleY = scaleX
                     })
                 }
             }
@@ -576,9 +579,7 @@ private fun TabStackDisplay(
     }
 }
 
-private val BottomBarHeight = 68.dp
-private val BottomBarIndicatorWidth = 56.dp
-private val BottomBarIndicatorHeight = 30.dp
+private val BottomBarHeight = 56.dp
 
 @Composable
 private fun AppNavigationBar(
@@ -590,17 +591,15 @@ private fun AppNavigationBar(
         .union(WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))
 ) {
     Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = NavigationBarDefaults.Elevation
+        modifier = modifier.windowInsetsPadding(windowInsets)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = AppShapes.pill,
+        color = MaterialTheme.colorScheme.onBackground,
+        shadowElevation = 5.dp
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(windowInsets)
-                .height(BottomBarHeight)
-                .selectableGroup(),
+            modifier = Modifier.fillMaxWidth().padding(4.dp)
+                .heightIn(min = BottomBarHeight).selectableGroup(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEach { tab ->
@@ -624,57 +623,42 @@ private fun AppNavigationBarItem(
     onSelected: (AppTabId) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Keep per-frame background and label color updates local to this item.
-    val selectionProgress = animateFloatAsState(
+    val progress = animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
-        animationSpec = NavigationSelectionAnimationSpec,
+        animationSpec = if (LocalReduceMotion.current) snap() else NavigationSelectionAnimationSpec,
         label = "${tab.name}BottomSelection"
     )
-    val indicatorColor = MaterialTheme.colorScheme.primaryContainer
-    val backgroundColor = indicatorColor.copy(alpha = indicatorColor.alpha * selectionProgress.value)
-    val contentColor = lerp(
-        MaterialTheme.colorScheme.onSurfaceVariant,
-        MaterialTheme.colorScheme.primary,
-        selectionProgress.value
-    )
-    val iconColor = lerp(
-        MaterialTheme.colorScheme.onSurfaceVariant,
-        MaterialTheme.colorScheme.onPrimaryContainer,
-        selectionProgress.value
-    )
+    val colors = MaterialTheme.colorScheme
+    val tint = lerp(colors.background.copy(alpha = .82f), colors.onPrimaryContainer, progress.value)
     Column(
-        modifier = modifier
-            .fillMaxHeight()
+        modifier = modifier.heightIn(min = BottomBarHeight).clip(AppShapes.pill)
+            .drawBehind {
+                val inset = (1f - progress.value) * size.width * .22f
+                drawRoundRect(
+                    color = colors.primaryContainer,
+                    topLeft = Offset(inset, 0f),
+                    size = Size(size.width - 2f * inset, size.height),
+                    cornerRadius = CornerRadius(size.height / 2f),
+                    alpha = progress.value
+                )
+            }
             .selectable(
                 selected = selected,
                 interactionSource = remember(tab) { MutableInteractionSource() },
-                indication = ripple(),
+                indication = ripple(color = tint),
                 role = Role.Tab,
                 onClick = { onSelected(tab) }
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+        verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(width = BottomBarIndicatorWidth, height = BottomBarIndicatorHeight)
-                .clip(CircleShape)
-                .background(backgroundColor),
-            contentAlignment = Alignment.Center
-        ) {
-            AppNavigationIcon(
-                tab = tab,
-                selected = selected,
-                progress = selectionProgress,
-                tint = iconColor,
-                cutoutColor = indicatorColor
-            )
-        }
+        AppNavigationIcon(tab, selected, progress, tint, colors.primaryContainer)
         Text(
             text = tabLabel(tab),
-            color = contentColor,
+            color = tint,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            overflow = TextOverflow.Ellipsis,
             maxLines = 1
         )
     }
@@ -688,8 +672,8 @@ private fun AppSideNavigationBar(
     modifier: Modifier = Modifier
 ) {
     NavigationRail(
-        modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.padding(6.dp).clip(AppShapes.prominent),
+        containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         windowInsets = WindowInsets(0, 0, 0, 0)
     ) {
@@ -699,7 +683,7 @@ private fun AppSideNavigationBar(
                 val isSelected = selected == tab
                 val selectionProgress = animateFloatAsState(
                     targetValue = if (isSelected) 1f else 0f,
-                    animationSpec = NavigationSelectionAnimationSpec,
+                    animationSpec = if (LocalReduceMotion.current) snap() else NavigationSelectionAnimationSpec,
                     label = "${tab.name}SideSelection"
                 )
                 val contentColor = lerp(

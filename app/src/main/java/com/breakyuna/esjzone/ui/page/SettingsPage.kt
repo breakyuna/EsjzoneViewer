@@ -1,11 +1,17 @@
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.contentArrival
+import com.breakyuna.esjzone.ui.designsystem.AppMenuChevron
+import com.breakyuna.esjzone.ui.designsystem.AppAnimatedTitle
+import com.breakyuna.esjzone.ui.designsystem.AppDialog
+import com.breakyuna.esjzone.ui.designsystem.inkLandscape
+import com.breakyuna.esjzone.ui.designsystem.InkBookMark
+import com.breakyuna.esjzone.ui.designsystem.AppPageTabs
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -28,7 +34,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -58,7 +63,6 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Reorder
@@ -123,7 +127,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import com.breakyuna.esjzone.ui.designsystem.globalStringResource as stringResource
 import androidx.compose.ui.semantics.Role
@@ -237,7 +240,7 @@ object SettingsPage : AppDestination {
             snackbarHost = { SnackbarHost(snackbarHost) },
             topBar = {
                 TopAppBar(
-                    title = { Text(pageTitle, style = AppTypography.titleMedium) },
+                    title = { Text(pageTitle, style = AppTypography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                     navigationIcon = { BackIconButton { if (section == "MAIN") navigator.pop() else section = "MAIN" } },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background
@@ -545,15 +548,13 @@ object SettingsPage : AppDestination {
                     }
                     if (displayedSection == "ABOUT") {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = AppSpacing.xxl),
+                            modifier = Modifier.fillMaxWidth().clip(AppShapes.prominent)
+                                .background(MaterialTheme.colorScheme.surface).inkLandscape()
+                                .padding(vertical = AppSpacing.xxl),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
                         ) {
-                            Image(
-                                painter = painterResource(R.drawable.esjzone_icon_round),
-                                contentDescription = null,
-                                modifier = Modifier.size(104.dp)
-                            )
+                            InkBookMark(Modifier.size(92.dp))
                             Text(stringResource(R.string.app_name), style = AppTypography.displayLarge)
                             Surface(
                                 shape = AppShapes.pill,
@@ -626,6 +627,7 @@ object SettingsPage : AppDestination {
         }
 
         if (state.logoutFailed) AlertDialog(
+            modifier = Modifier.contentArrival(),
             onDismissRequest = { model.clearLogoutFailure() },
             title = { Text(stringResource(R.string.settings_logout_failed_title)) },
             text = { Text(stringResource(R.string.settings_logout_failed_message)) },
@@ -637,6 +639,7 @@ object SettingsPage : AppDestination {
         )
 
         if (siteUnavailable) AlertDialog(
+            modifier = Modifier.contentArrival(),
             onDismissRequest = { siteUnavailable = false },
             title = { Text(stringResource(R.string.settings_mirror_unavailable_title)) },
             text = { Text(stringResource(R.string.settings_mirror_unavailable_message)) },
@@ -647,12 +650,16 @@ object SettingsPage : AppDestination {
             }
         )
 
-        if (showLogout) AlertDialog(
-            onDismissRequest = { if (!state.logoutInProgress) showLogout = false },
-            title = { Text(stringResource(R.string.logout_confirm_message)) },
-            text = { Text(stringResource(R.string.logout_consequence)) },
-            confirmButton = { TextButton(onClick = { model.logout(authorization); showLogout = false }, enabled = !state.logoutInProgress) { if (state.logoutInProgress) CircularProgressIndicator(Modifier.size(20.dp)) else Text(stringResource(R.string.logout_confirm)) } },
-            dismissButton = { TextButton(onClick = { showLogout = false }, enabled = !state.logoutInProgress) { Text(stringResource(R.string.logout_cancel)) } }
+        AppDialog(
+            visible = showLogout,
+            onDismissRequest = { showLogout = false },
+            title = stringResource(R.string.logout_confirm_message),
+            message = stringResource(R.string.logout_consequence),
+            confirmLabel = stringResource(R.string.logout_confirm),
+            dismissLabel = stringResource(R.string.logout_cancel),
+            destructive = true,
+            busy = state.logoutInProgress,
+            onConfirm = { model.logout(authorization); showLogout = false }
         )
     }
 }
@@ -688,14 +695,10 @@ private fun NavigationBarPreview(
         }
     }
 
-    val barShape = AppShapes.standard
-    val itemShape = RoundedCornerShape(12.dp)
-    val placeholderShape = RoundedCornerShape(10.dp)
-    val barContainerColor = if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer
-    }
+    val barShape = AppShapes.pill
+    val itemShape = AppShapes.pill
+    val placeholderShape = AppShapes.pill
+    val barContainerColor = MaterialTheme.colorScheme.onBackground
     val barBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.5f else 0.65f)
     val elevatedCardColor = if (isDark) {
         MaterialTheme.colorScheme.surfaceContainerHighest
@@ -703,7 +706,7 @@ private fun NavigationBarPreview(
         MaterialTheme.colorScheme.surfaceContainerLowest
     }
     val shadowBaseColor = if (isDark) Color.Black else MaterialTheme.colorScheme.onSurface
-    val itemHeight = (68f + (density.fontScale - 1f).coerceAtLeast(0f) * 20f).dp
+    val itemHeight = (56f + (density.fontScale - 1f).coerceAtLeast(0f) * 20f).dp
     val selectedId = if (startTab == SettingsDefaults.START_TAB_FOLLOW_NAV) {
         order.firstOrNull()
     } else {
@@ -819,8 +822,8 @@ private fun NavigationBarPreview(
                     val indicatorColor = MaterialTheme.colorScheme.primaryContainer
                     val pillColor = indicatorColor.copy(alpha = indicatorColor.alpha * selectionProgress.value)
                     val idleLabelColor = lerp(
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                        MaterialTheme.colorScheme.primary,
+                        MaterialTheme.colorScheme.background.copy(alpha = .82f),
+                        MaterialTheme.colorScheme.onPrimaryContainer,
                         selectionProgress.value
                     )
                     val labelColor = if (selected) {
@@ -829,7 +832,7 @@ private fun NavigationBarPreview(
                         lerp(idleLabelColor, MaterialTheme.colorScheme.onSurface, dragProgress)
                     }
                     val idleIconColor = lerp(
-                        MaterialTheme.colorScheme.onSurfaceVariant,
+                        MaterialTheme.colorScheme.background.copy(alpha = .82f),
                         MaterialTheme.colorScheme.onPrimaryContainer,
                         selectionProgress.value
                     )
@@ -838,7 +841,7 @@ private fun NavigationBarPreview(
                     } else {
                         lerp(idleIconColor, MaterialTheme.colorScheme.onSurface, dragProgress)
                     }
-                    val pillWidth = (slotWidth - 12.dp).coerceIn(28.dp, 52.dp)
+
                     val tabId = navigationTabId(item)
 
                     // Outer layer carries lift, scale, and a soft ambient spread shadow;
@@ -938,15 +941,14 @@ private fun NavigationBarPreview(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer { alpha = dimAlpha }
+                                    .background(pillColor, AppShapes.pill)
                                     .padding(horizontal = AppSpacing.xs),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs, Alignment.CenterVertically)
+                                verticalArrangement = Arrangement.Center
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(width = pillWidth, height = 30.dp)
-                                        .clip(CircleShape)
-                                        .background(pillColor),
+                                        .size(24.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (tabId != null) {
@@ -1015,7 +1017,7 @@ internal fun SettingsSection(
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
         if (title != null) {
-            Text(title, style = AppTypography.labelLarge,
+            Text(title, style = AppTypography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = AppSpacing.md).semantics { heading() })
         }
@@ -1037,37 +1039,10 @@ private fun InlineSettingRow(
     selectedIndex: Int,
     onSelect: (Int) -> Unit
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(AppSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-    ) {
-        Surface(
-            shape = AppShapes.compact,
-            color = MaterialTheme.colorScheme.surfaceContainerLow
-        ) {
-            Row(Modifier.fillMaxWidth().selectableGroup().padding(AppSpacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
-                verticalAlignment = Alignment.CenterVertically) {
-                options.forEachIndexed { index, option ->
-                    Box(
-                        modifier = Modifier.weight(1f).heightIn(min = 56.dp)
-                            .clip(AppShapes.compact)
-                            .background(if (index == selectedIndex) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                            .selectable(
-                                selected = index == selectedIndex,
-                                role = Role.RadioButton,
-                                onClick = { if (index != selectedIndex) onSelect(index) }
-                            ).padding(horizontal = AppSpacing.xs, vertical = AppSpacing.sm),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(option, style = AppTypography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            color = if (index == selectedIndex) MaterialTheme.colorScheme.onSecondaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-    }
+    AppPageTabs(
+        labels = options, selected = selectedIndex, role = Role.RadioButton,
+        modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm)
+    ) { if (it != selectedIndex) onSelect(it) }
 }
 
 @Composable
@@ -1095,10 +1070,12 @@ internal fun ChoiceSettingRow(
             Text(title, style = if (readerSheetStyle) MaterialTheme.typography.bodyMedium else AppTypography.bodyLarge, modifier = Modifier.weight(1f))
             Box {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(options.getOrNull(selectedIndex).orEmpty(), style = AppTypography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Icon(Icons.Filled.ExpandMore, null, modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AppAnimatedTitle(
+                        options.getOrNull(selectedIndex).orEmpty(),
+                        style = AppTypography.labelLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    AppMenuChevron(expanded && enabled)
                 }
                 SettingsChoiceMenu(
                     expanded = expanded && enabled,
@@ -1253,7 +1230,7 @@ internal fun LinkRow(
 @Composable
 private fun SettingIcon(icon: ImageVector) {
     Box(
-        modifier = Modifier.size(36.dp),
+        modifier = Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = .09f), AppShapes.compact),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp),
@@ -1291,13 +1268,13 @@ private fun PaletteSettingRow(
                 )
                 Column(
                     modifier = Modifier
-                        .clip(AppShapes.compact)
+                        .weight(1f).clip(AppShapes.compact)
                         .selectable(
                             selected = isSelected,
                             role = Role.RadioButton,
                             onClick = { if (!isSelected) onSelect(palette) }
                         )
-                        .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
+                        .padding(horizontal = AppSpacing.xxs, vertical = AppSpacing.xs),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
@@ -1307,20 +1284,20 @@ private fun PaletteSettingRow(
                             listOf(Color(0xFF4285F4), Color(0xFF34A853), Color(0xFFFBBC05), Color(0xFFEA4335), Color(0xFF4285F4))
                         )
                     } else {
-                        Brush.verticalGradient(0f to accent, 0.5f to accent, 0.5f to base, 1f to base)
+                        Brush.linearGradient(0f to accent, .60f to accent, .60f to base, 1f to base)
                     }
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(54.dp, 74.dp)
                             .border(
                                 width = 2.dp,
                                 color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                shape = CircleShape
+                                shape = AppShapes.cover
                             )
                             .padding(4.dp)
-                            .clip(CircleShape)
+                            .clip(AppShapes.cover)
                             .background(fill)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, AppShapes.cover),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSelected) {
@@ -1329,7 +1306,7 @@ private fun PaletteSettingRow(
                                 contentDescription = null,
                                 modifier = Modifier
                                     .size(20.dp)
-                                    .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.65f), CircleShape)
                                     .padding(2.dp),
                                 tint = Color.White
                             )

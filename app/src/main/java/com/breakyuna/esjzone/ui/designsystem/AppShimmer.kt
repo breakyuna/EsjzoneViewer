@@ -25,7 +25,7 @@ fun appReducedMotion(): Boolean = LocalReduceMotion.current
 fun AppShimmerPlaceholder(
     modifier: Modifier = Modifier,
     shape: Shape = AppShapes.standard,
-    color: Color = appStateColors().containerRaised,
+    color: Color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHighest,
     contentDescription: String? = null,
     animated: Boolean = true
 ) {

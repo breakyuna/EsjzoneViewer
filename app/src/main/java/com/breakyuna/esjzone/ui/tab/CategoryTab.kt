@@ -7,7 +7,7 @@ import com.breakyuna.esjzone.ui.designsystem.AppStateContent
 import androidx.compose.ui.platform.LocalConfiguration
 import com.breakyuna.esjzone.ui.designsystem.appUsesWideLayout
 import com.breakyuna.esjzone.ui.designsystem.wideContentWidth
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.breakyuna.esjzone.ui.designsystem.AppRefreshBox
 import androidx.lifecycle.viewModelScope
 
 import androidx.compose.foundation.layout.Arrangement
@@ -16,13 +16,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Category
-import androidx.compose.material3.MaterialTheme
-import com.breakyuna.esjzone.ui.designsystem.GlobalText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -107,7 +104,7 @@ private fun CategoryBrowserContent(navigator: AppNavigator, model: CategoryModel
     val adult by PresentationAccess.settings.adult
     val gridState = rememberLazyGridState()
 
-    PullToRefreshBox(
+    AppRefreshBox(
         isRefreshing = state is CategoryModel.State.Loading,
         onRefresh = model::reload,
         modifier = modifier
@@ -145,23 +142,12 @@ private fun CategoryBrowserContent(navigator: AppNavigator, model: CategoryModel
                                         if (appUsesWideLayout()) {
                                             200.dp *
                                                 LocalConfiguration.current.fontScale.coerceAtLeast(1f)
-                                        } else 156.dp
+                                        } else 136.dp
                                 ),
                             contentPadding = PaddingValues(16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            item(
-                                span = { GridItemSpan(maxLineSpan) },
-                                key = "category-heading",
-                                contentType = "heading",
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.categories),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.padding(bottom = 4.dp),
-                                )
-                            }
                             itemsIndexed(
                                 items = categories,
                                 key = { _, category -> categoryKey(category) },

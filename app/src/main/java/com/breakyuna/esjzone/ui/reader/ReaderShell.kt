@@ -1,5 +1,10 @@
 package com.breakyuna.esjzone.ui.reader
 
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -75,12 +80,14 @@ fun ReaderShell(
     var contentHasFocus by remember { mutableStateOf(false) }
     val currentTap by rememberUpdatedState(onReadingAreaTap)
     val currentBookmarkPull by rememberUpdatedState(onBookmarkPull)
+    val reduced = LocalReduceMotion.current
+    var pullProgress by remember { mutableFloatStateOf(0f) }
     var pullingBookmark by remember { mutableStateOf(false) }
     var pullOffset by remember { mutableFloatStateOf(0f) }
     val pullTranslation by animateFloatAsState(
         targetValue = pullOffset,
-        animationSpec = if (pullingBookmark) snap() else spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+        animationSpec = if (pullingBookmark || reduced) snap() else spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessLow
         ),
         label = "readerBookmarkPull"
@@ -90,6 +97,30 @@ fun ReaderShell(
         modifier = Modifier
             .fillMaxSize()
             .background(pullBackground)
+            .drawWithCache {
+                val half = 7.dp.toPx()
+                val height = 20.dp.toPx()
+                val ribbon = Path().apply {
+                    moveTo(-half, 0f)
+                    lineTo(half, 0f)
+                    lineTo(half, height)
+                    lineTo(0f, height * .76f)
+                    lineTo(-half, height)
+                    close()
+                }
+                val red = if (pullBackground.luminance() > .5f) Color(0xFFAE3D32) else Color(0xFFFF897C)
+                onDrawBehind {
+                    val reveal = pullTranslation
+                    if (reveal > 0f) {
+                        translate(left = center.x, top = (reveal - height) / 2f) {
+                            drawPath(ribbon, red, alpha = .24f)
+                            clipRect(-half, height * (1f - pullProgress), half, height) {
+                                drawPath(ribbon, red)
+                            }
+                        }
+                    }
+                }
+            }
             .onFocusChanged { contentHasFocus = it.hasFocus }
             .focusGroup()
             .pointerInput(pagedGesturesEnabled, verticalContentScrollable, bookmarkPullEnabled) {
@@ -135,8 +166,12 @@ fun ReaderShell(
                             }
                             if (ownsSwipe && !childConsumed && !multiTouch) change.consume()
                             if (ownsSwipe && bookmarkPullEnabled && !childConsumed && !multiTouch) {
-                                if (!bookmarkThresholdReported && !longPress && change.pressed &&
-                                    readerSwipeDirection(last.x - start.x, last.y - start.y, false, verticalThreshold) == false) {
+                                val armed = readerSwipeDirection(
+                                    last.x - start.x, last.y - start.y, false, verticalThreshold
+                                ) == false
+                                pullProgress = if (armed) 1f else
+                                    ((last.y - start.y) / verticalThreshold).coerceIn(0f, .9f)
+                                if (!bookmarkThresholdReported && !longPress && change.pressed && armed) {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     bookmarkThresholdReported = true
                                 }

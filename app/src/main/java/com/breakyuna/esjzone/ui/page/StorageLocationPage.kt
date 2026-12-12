@@ -2,6 +2,7 @@
 
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.contentArrival
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -106,6 +107,7 @@ internal fun StorageLocationSettingRow() {
     }
     if (BuildConfig.DEBUG && chooseLocation) {
         AlertDialog(
+            modifier = Modifier.contentArrival(),
             onDismissRequest = { chooseLocation = false },
             title = { Text(stringResource(R.string.storage_location)) },
             text = {
@@ -128,6 +130,7 @@ internal fun StorageLocationSettingRow() {
     }
     if (BuildConfig.DEBUG && confirmPrivate) {
         AlertDialog(
+            modifier = Modifier.contentArrival(),
             onDismissRequest = { confirmPrivate = false },
             title = { Text(stringResource(R.string.storage_move_private)) },
             text = { Text(stringResource(R.string.storage_move_private_confirm)) },
@@ -143,6 +146,7 @@ internal fun StorageLocationSettingRow() {
     StorageTransferStatus(transfer, onRetry = model::retryTransfer)
     if (state.busy || state.result != null) {
         AlertDialog(
+            modifier = Modifier.contentArrival(),
             onDismissRequest = { if (!state.busy) model.dismissResult() },
             title = { Text(stringResource(R.string.storage_location)) },
             text = {
@@ -157,7 +161,9 @@ internal fun StorageLocationSettingRow() {
         )
     }
     pending?.let { selected ->
-        AlertDialog(onDismissRequest = { pending = null },
+        AlertDialog(
+            modifier = Modifier.contentArrival(),
+            onDismissRequest = { pending = null },
             title = { Text(stringResource(R.string.storage_location)) },
             text = {
                 Column {

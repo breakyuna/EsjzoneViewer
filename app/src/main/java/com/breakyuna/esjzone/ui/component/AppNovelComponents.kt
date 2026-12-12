@@ -1,5 +1,14 @@
 package com.breakyuna.esjzone.ui.component
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.ripple
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import com.breakyuna.esjzone.ui.designsystem.AppMotion
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
+import com.breakyuna.esjzone.ui.designsystem.bookSpine
 import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -130,6 +139,7 @@ fun AppNovelCover(
             )
             .clip(AppShapes.cover)
             .border(AppLayout.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), AppShapes.cover)
+            .bookSpine()
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
     ) {
         val cover = CoverSource.fromUrl(coverUrl, coverState ?: CoverState.Missing)
@@ -337,7 +347,7 @@ fun AppNovelListItem(
             ) {
                 Text(
                     text = novel.name,
-                    style = AppTypography.labelLarge,
+                    style = if (compact) AppTypography.titleSmall else AppTypography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = if (compact) 3 else if (summary.isNullOrBlank()) 4 else 2,
                     overflow = TextOverflow.Ellipsis
@@ -376,8 +386,8 @@ fun AppNovelPreviewCard(
 ) {
     val coverSource = rememberNovelCoverSource(novel.url, novel.coverUrl, novel.coverState)
     val open = onClick?.let { action -> { coverSource.open(action) } }
-    val coverWidth = if (compact) 76.dp else 88.dp
-    val coverHeight = if (compact) 96.dp else 120.dp
+    val coverWidth = if (compact) 76.dp else 96.dp
+    val coverHeight = if (compact) 108.dp else 136.dp
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -409,7 +419,7 @@ fun AppNovelPreviewCard(
             ) {
                 Text(
                     text = novel.name,
-                    style = AppTypography.labelLarge,
+                    style = if (compact) AppTypography.titleSmall else AppTypography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = if (compact) 2 else 3,
                     overflow = TextOverflow.Ellipsis
@@ -448,8 +458,22 @@ fun AppNovelPreviewCard(
     }
 }
 
-private fun novelClickModifier(onClick: (() -> Unit)?): Modifier =
-    if (onClick == null) Modifier else Modifier.semantics { role = Role.Button }.clickable(onClick = onClick)
+@Composable
+internal fun novelClickModifier(onClick: (() -> Unit)?): Modifier {
+    if (onClick == null) return Modifier
+    if (LocalReduceMotion.current) return Modifier.clickable(role = Role.Button, onClick = onClick)
+    val source = remember { MutableInteractionSource() }
+    val pressed = source.collectIsPressedAsState()
+    val scale = animateFloatAsState(
+        if (pressed.value) .965f else 1f,
+        animationSpec = if (pressed.value) AppMotion.spatialFast() else AppMotion.spatialDefault(),
+        label = "NovelPress"
+    )
+    return Modifier.graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }.clickable(interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick)
+}
 
 /** Stable key for `LazyColumn`/`LazyVerticalGrid` items. */
 fun appNovelKey(novel: CoveredNovel): String =

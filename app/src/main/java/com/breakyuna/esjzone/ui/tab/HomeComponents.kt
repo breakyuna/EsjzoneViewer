@@ -1,5 +1,10 @@
 package com.breakyuna.esjzone.ui.tab
 
+import com.breakyuna.esjzone.ui.component.AppNovelPreviewCard
+import com.breakyuna.esjzone.ui.component.novelClickModifier
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.text.font.FontWeight
 import com.breakyuna.esjzone.ui.designsystem.appViewportSize
 import com.breakyuna.esjzone.ui.designsystem.appUsesWideLayout
 import androidx.compose.ui.platform.LocalConfiguration
@@ -29,8 +34,6 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WaterDrop
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +49,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.breakyuna.esjzone.ui.designsystem.globalStringResource as stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,7 +65,7 @@ import com.breakyuna.esjzone.ui.navigation.ContainerTransformTarget
 import com.breakyuna.esjzone.ui.navigation.containerTransformContent
 import com.breakyuna.esjzone.ui.navigation.containerTransformSource
 
-internal const val HOME_GRID_COLUMNS = 4
+internal const val HOME_GRID_COLUMNS = 3
 
 @Composable
 internal fun homeGridColumnCount(): Int {
@@ -82,7 +84,7 @@ internal fun HomeSearchBar(
     Surface(
         modifier = modifier
             .containerTransformSource(ContainerTransformTarget.SEARCH)
-            .height(40.dp)
+            .height(48.dp)
             .clip(AppShapes.pill)
             .clickable(
                 role = Role.Button,
@@ -90,7 +92,7 @@ internal fun HomeSearchBar(
                 onClick = onClick
             ),
         shape = AppShapes.pill,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        color = MaterialTheme.colorScheme.surface
     ) {
         Row(
             modifier = Modifier
@@ -104,7 +106,7 @@ internal fun HomeSearchBar(
                 imageVector = Icons.Filled.Search,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(21.dp)
             )
             Text(
                 text = stringResource(R.string.search_placeholder),
@@ -167,37 +169,29 @@ private fun HomeShortcut(
         animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 1f, stiffness = 600f),
         label = "homeShortcutPress"
     )
-    Card(
+    Surface(
         onClick = onClick,
         interactionSource = interactionSource,
         modifier = modifier.graphicsLayer {
             scaleX = pressScale.value
             scaleY = pressScale.value
-        }.height(60.dp).semantics { contentDescription = label },
+        },
         shape = AppShapes.standard,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        color = Color.Transparent
     ) {
-        Row(
-            modifier = Modifier.containerTransformContent().fillMaxSize().padding(horizontal = AppSpacing.sm),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.containerTransformContent().padding(vertical = AppSpacing.sm),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
         ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(22.dp)
-                )
+            Box(
+                Modifier.size(44.dp).background(iconTint.copy(alpha = .11f), AppShapes.standard),
+                contentAlignment = Alignment.Center
+            ) {
+                if (icon != null) Icon(icon, null, tint = iconTint, modifier = Modifier.size(22.dp))
             }
-            Spacer(Modifier.width(AppSpacing.sm))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(label, style = AppTypography.labelMedium, color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -210,6 +204,14 @@ internal fun NovelGridRow(
     modifier: Modifier = Modifier,
     columns: Int = homeGridColumnCount()
 ) {
+    if (columns == HOME_GRID_COLUMNS && row.size == 1) {
+        val novel = row.single()
+        AppNovelPreviewCard(
+            novel = novel, compact = true, showLatestChapter = showLatestTitle,
+            modifier = modifier, onClick = { onNovelClick(novel) }
+        )
+        return
+    }
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
@@ -237,7 +239,7 @@ internal fun HomeGridNovelTile(
 ) {
     val coverSource = rememberNovelCoverSource(novel.url, novel.coverUrl, novel.coverState)
     Column(
-        modifier = modifier.clickable { coverSource.open(onClick) },
+        modifier = modifier.then(novelClickModifier { coverSource.open(onClick) }),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
     ) {
         AppNovelCover(
@@ -252,6 +254,7 @@ internal fun HomeGridNovelTile(
         Text(
             text = novel.name,
             style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis

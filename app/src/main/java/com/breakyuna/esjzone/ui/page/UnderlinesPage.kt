@@ -1,8 +1,12 @@
 package com.breakyuna.esjzone.ui.page
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Checkbox
+import com.breakyuna.esjzone.ui.designsystem.AppTouchTarget
+import com.breakyuna.esjzone.ui.designsystem.selectionFeedback
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,8 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -240,14 +242,19 @@ internal class UnderlinesPageModel : AppStateViewModel<UnderlinesPageModel.State
 
 @Composable
 internal fun UnderlineCard(row: UnderlineListRow, editing: Boolean, selected: Boolean,
-    onOpen: () -> Unit, onDelete: () -> Unit) {
+    onSelect: () -> Unit, onOpen: () -> Unit, onDelete: () -> Unit) {
     val title = row.novelName.ifBlank { stringResource(R.string.download_unknown_novel) }
     val cover = CoverSource.fromUrl(row.displayCoverUrl)
-    Row(modifier = Modifier.fillMaxWidth().clip(AppShapes.standard)
+    Row(modifier = Modifier.fillMaxWidth().selectionFeedback(editing, selected)
+        .clip(AppShapes.standard)
         .background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
             else MaterialTheme.colorScheme.surface, AppShapes.standard)
         .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, AppShapes.standard) else Modifier)
-        .clickable(onClick = onOpen).semantics { role = Role.Button }.padding(AppSpacing.md),
+        .combinedClickable(
+            onClick = onOpen,
+            onLongClickLabel = stringResource(R.string.underline_edit),
+            onLongClick = if (editing) null else onSelect
+        ).semantics { role = Role.Button }.padding(AppSpacing.md),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
         AppNovelCover(coverUrl = cover.url, coverState = cover.state, title = title,
             modifier = Modifier.size(width = 56.dp, height = 76.dp))
@@ -258,12 +265,15 @@ internal fun UnderlineCard(row: UnderlineListRow, editing: Boolean, selected: Bo
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(row.mark.quote?.takeIf { it.isNotBlank() } ?: stringResource(R.string.reader_underline_position,
                 row.mark.blockIndex + 1, row.mark.start + 1, row.mark.end),
-                style = AppTypography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                style = AppTypography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiary.copy(alpha = .08f),
+                    AppShapes.compact).padding(AppSpacing.sm))
         }
         if (editing) {
-            Icon(if (selected) Icons.Filled.Check else Icons.Filled.BookmarkBorder, contentDescription = null,
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.size(AppTouchTarget.minimum), contentAlignment = Alignment.Center) {
+                Checkbox(checked = selected, onCheckedChange = null)
+            }
         } else {
             IconButton(onClick = onDelete) {
                 Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.reader_remove_underline))

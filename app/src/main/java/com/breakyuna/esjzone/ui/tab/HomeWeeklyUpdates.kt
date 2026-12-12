@@ -1,11 +1,7 @@
 package com.breakyuna.esjzone.ui.tab
 
-import com.breakyuna.esjzone.ui.designsystem.AppMotion
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import com.breakyuna.esjzone.ui.designsystem.AppPagedContent
+import com.breakyuna.esjzone.ui.designsystem.AppPageTabs
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,10 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import com.breakyuna.esjzone.ui.designsystem.GlobalText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -25,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import com.breakyuna.esjzone.ui.designsystem.globalStringResource as stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.breakyuna.esjzone.R
 import com.breakyuna.esjzone.novellibrary.data.WeeklyUpdateDay
@@ -36,7 +27,6 @@ import com.breakyuna.esjzone.ui.discovery.DiscoveryEmptyState
 import java.time.DayOfWeek
 
 internal const val WEEKLY_UPDATE_MAX_ITEMS = 24
-private const val WEEKLY_UPDATE_TRANSITION_DURATION = AppMotion.weeklyTab
 
 internal fun LazyListScope.weeklyUpdatesCollection(
     days: List<WeeklyUpdateDay>,
@@ -56,22 +46,12 @@ internal fun LazyListScope.weeklyUpdatesCollection(
         )
     }
     item(key = "home-weekly-content", contentType = "home-weekly-content") {
-        AnimatedContent(
-            targetState = selectedIndex,
-            transitionSpec = {
-                if (targetState > initialState) {
-                    slideInHorizontally(animationSpec = tween(WEEKLY_UPDATE_TRANSITION_DURATION, easing = AppMotion.standardEasing)) { fullWidth -> fullWidth } togetherWith
-                        slideOutHorizontally(animationSpec = tween(WEEKLY_UPDATE_TRANSITION_DURATION, easing = AppMotion.standardEasing)) { fullWidth -> -fullWidth }
-                } else {
-                    slideInHorizontally(animationSpec = tween(WEEKLY_UPDATE_TRANSITION_DURATION, easing = AppMotion.standardEasing)) { fullWidth -> -fullWidth } togetherWith
-                        slideOutHorizontally(animationSpec = tween(WEEKLY_UPDATE_TRANSITION_DURATION, easing = AppMotion.standardEasing)) { fullWidth -> fullWidth }
-                }
-            },
+        AppPagedContent(
+            page = selectedIndex,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = AppSpacing.sm)
-                .weeklyDaySwipe(days, selectedIndex, onSelect),
-            label = "weekly-update-date-transition"
+                .weeklyDaySwipe(days, selectedIndex, onSelect)
         ) { index ->
             val novels = novelsByDay.getOrNull(index).orEmpty()
             if (novels.isEmpty()) {
@@ -128,21 +108,11 @@ private fun WeeklyUpdatesHeader(
         verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
     ) {
         AppSectionTitle(title = stringResource(R.string.home_weekly_updates))
-        TabRow(
-            selectedTabIndex = selectedIndex,
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.primary
-        ) {
-            days.forEachIndexed { index, day ->
-                Tab(
-                    selected = index == selectedIndex,
-                    onClick = { onSelect(index) },
-                    selectedContentColor = MaterialTheme.colorScheme.primary,
-                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    text = { Text(weeklyDayLabel(day.date.dayOfWeek), maxLines = 1, overflow = TextOverflow.Clip) }
-                )
-            }
-        }
+        AppPageTabs(
+            labels = days.map { weeklyDayLabel(it.date.dayOfWeek) },
+            selected = selectedIndex,
+            onSelect = onSelect
+        )
     }
 }
 

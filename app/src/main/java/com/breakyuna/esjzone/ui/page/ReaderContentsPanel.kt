@@ -1,5 +1,8 @@
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
+import androidx.compose.foundation.layout.heightIn
+import com.breakyuna.esjzone.ui.designsystem.AppPageTabs
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,8 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -189,11 +190,15 @@ internal fun ReaderContentsContent(
             .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TabRow(selectedTabIndex = pager.currentPage, modifier = Modifier.weight(1f)) {
-                labels.forEachIndexed { index, label ->
-                    Tab(selected = pager.currentPage == index,
-                        onClick = { scope.launch { pager.animateScrollToPage(index) } },
-                        text = { Text(stringResource(label), maxLines = 1) })
+            val reduced = LocalReduceMotion.current
+            AppPageTabs(
+                labels = labels.map { stringResource(it) },
+                selected = pager.currentPage,
+                modifier = Modifier.weight(1f),
+                position = { pager.currentPage + pager.currentPageOffsetFraction }
+            ) { index ->
+                scope.launch {
+                    if (reduced) pager.scrollToPage(index) else pager.animateScrollToPage(index)
                 }
             }
             IconButton(onClick = onDismiss) {
@@ -202,7 +207,8 @@ internal fun ReaderContentsContent(
         }
         if (pager.currentPage == 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
-                label = { Text(stringResource(R.string.reader_catalog_search)) }, modifier = Modifier.weight(1f))
+                placeholder = { Text(stringResource(R.string.reader_catalog_search), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                shape = AppShapes.pill, modifier = Modifier.weight(1f).padding(vertical = AppSpacing.sm))
             IconButton(onClick = {
                 scope.launch { PresentationAccess.readerSettings.saveTocDescending(!descending) }
             }) {
@@ -282,7 +288,8 @@ private fun ReaderContentsRow(title: String, quote: String? = null, selected: Bo
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(vertical = AppSpacing.xxs),
         shape = AppShapes.standard,
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent) {
-        Column(Modifier.padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm)) {
+        Column(Modifier.heightIn(min = 48.dp).padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+            verticalArrangement = Arrangement.Center) {
             Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)

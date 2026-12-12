@@ -1,5 +1,6 @@
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
 import com.breakyuna.esjzone.ui.reader.ReaderChromeMotion
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -11,7 +12,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -103,7 +103,7 @@ internal fun ReaderToolbarSettings(
                 val position = animateFloatAsState(
                     targetValue = if (isDragging) dragStartIndex * rowHeight + dragDistance
                         else ordered.indexOf(tool) * rowHeight,
-                    animationSpec = if (isDragging) snap() else tween(AppMotion.standard, easing = AppMotion.standardEasing),
+                    animationSpec = if (isDragging || LocalReduceMotion.current) snap() else tween(AppMotion.standard, easing = AppMotion.standardEasing),
                     label = "ToolbarToolPosition"
                 )
                 Row(
@@ -210,19 +210,18 @@ internal fun ReaderBrightnessSheet(
         enter = ReaderChromeMotion.bottomEnter,
         exit = ReaderChromeMotion.bottomExit
     ) {
-        Surface(
-            modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 0.dp
-        ) {
+        ReaderSheetSurface(
+            visible = visible,
+            onDismiss = onDismiss,
+            modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+        ) { header ->
             Column(Modifier.padding(bottom = 12.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+                    header.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(brightnessLabel,
-                        style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     FilterChip(
                         selected = followsSystem,
                         onClick = { onChange(if (followsSystem) 0.5f else -1f) },

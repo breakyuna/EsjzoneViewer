@@ -2,6 +2,9 @@
 
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.appItemMotion
+import com.breakyuna.esjzone.ui.component.novelClickModifier
+import com.breakyuna.esjzone.ui.navigation.rememberNovelCoverSource
 import com.breakyuna.esjzone.ui.designsystem.AppPagedContent
 import com.breakyuna.esjzone.ui.designsystem.AppStateContent
 import com.breakyuna.esjzone.ui.designsystem.PreserveAdaptiveListAnchor
@@ -10,11 +13,10 @@ import com.breakyuna.esjzone.ui.designsystem.wideContentWidth
 import com.breakyuna.esjzone.ui.designsystem.wideListColumns
 import com.breakyuna.esjzone.ui.designsystem.appUsesWideLayout
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.breakyuna.esjzone.ui.designsystem.AppRefreshBox
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -55,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
 import com.breakyuna.esjzone.ui.designsystem.globalStringResource as stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -169,7 +170,7 @@ class NovelListPage(
                 }
             }
         ) { padding ->
-            PullToRefreshBox(
+            AppRefreshBox(
                 isRefreshing = model.isRefreshing,
                 onRefresh = model::retry,
                 modifier = Modifier.fillMaxSize()
@@ -377,7 +378,7 @@ private fun NovelListResult(
                             contentType = { "novel-grid-row:$columns" },
                         ) { row ->
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = appItemMotion().fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.md),
                             ) {
                                 row.forEach { novel ->
@@ -494,7 +495,7 @@ private fun NovelListFilters(
                         maxLines = 1
                     )
                 },
-                modifier = Modifier.height(36.dp)
+                modifier = Modifier.height(48.dp)
             )
         }
     }
@@ -505,25 +506,25 @@ private fun NovelListGridCard(
     novel: CoveredNovel,
     onClick: () -> Unit
 ) {
+    val coverSource = rememberNovelCoverSource(novel.url, novel.coverUrl, novel.coverState)
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(AppShapes.cover)
-            .clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().then(novelClickModifier { coverSource.open(onClick) }),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         AppNovelCover(
             coverUrl = novel.coverUrl,
             coverState = novel.coverState,
             title = novel.name,
-            modifier = Modifier
+            initialImage = coverSource.initialImage,
+            onImageLoaded = coverSource.onImageLoaded,
+            modifier = Modifier.then(coverSource.modifier)
                 .fillMaxWidth()
                 .aspectRatio(0.7f),
             isAdult = novel.isAdult
         )
         Text(
             text = novel.name,
-            style = AppTypography.labelLarge,
+            style = AppTypography.titleSmall,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier

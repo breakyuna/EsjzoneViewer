@@ -3,7 +3,7 @@
 package com.breakyuna.esjzone.ui.tab
 
 import com.breakyuna.esjzone.ui.designsystem.wideContentWidth
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.breakyuna.esjzone.ui.designsystem.AppRefreshBox
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -118,7 +118,8 @@ object SearchTab : AppTab {
             },
             containerColor = MaterialTheme.colorScheme.background
         ) { padding ->
-            PullToRefreshBox(
+            AppRefreshBox(
+                enabled = !activeKeyword.isNullOrBlank(),
                 isRefreshing = searchModel.isRefreshing,
                 onRefresh = {
                     activeKeyword?.let { searchModel.refresh(it, category, sort) }
@@ -239,12 +240,12 @@ private fun SearchHistoryChip(
         },
         shape = AppShapes.pill,
         colors = SuggestionChipDefaults.suggestionChipColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            labelColor = MaterialTheme.colorScheme.onSurface
+            containerColor = MaterialTheme.colorScheme.surface,
+            labelColor = MaterialTheme.colorScheme.primary
         ),
         border = null,
         modifier = modifier.semantics {
-            contentDescription = "搜索历史：$keyword"
+            contentDescription = keyword
         }
     )
 }

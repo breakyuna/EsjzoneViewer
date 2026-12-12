@@ -1,83 +1,75 @@
 package com.breakyuna.esjzone.ui.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import com.breakyuna.esjzone.ui.navigation.rememberNovelCoverSource
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.layout.Layout
-import com.breakyuna.esjzone.ui.designsystem.globalStringResource as stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.traversalIndex
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.breakyuna.esjzone.R
 import com.breakyuna.esjzone.database.entity.BookshelfEntry
+import com.breakyuna.esjzone.database.entity.LocalReadingActivity
 import com.breakyuna.esjzone.ui.designsystem.AppShapes
+import com.breakyuna.esjzone.ui.designsystem.AppSpacing
+import com.breakyuna.esjzone.ui.designsystem.AppTypography
+import com.breakyuna.esjzone.ui.designsystem.GlobalText as Text
+import com.breakyuna.esjzone.ui.designsystem.globalStringResource as stringResource
+import com.breakyuna.esjzone.ui.designsystem.inkLandscape
+import com.breakyuna.esjzone.ui.designsystem.appUsesWideLayout
+import com.breakyuna.esjzone.ui.navigation.rememberNovelCoverSource
+import com.breakyuna.esjzone.ui.page.fullBookProgress
 import kotlin.math.roundToInt
 
-private val recentReadOrder = listOf(1, 0, 2, 3)
-private val recentReadScales = listOf(1f, 0.85f, 0.85f, 0.70f)
-private const val COVER_ASPECT_RATIO = 0.7f
-private const val OVERLAP_FRACTION = 0.08f
-
-/**
- * Input is newest-read first. Physical left-to-right order is 2, 1, 3, 4, with the newest
- * cover highest and in front. All covers share a baseline and retain their portrait ratio.
- * The shelf below remains complete; these are shortcuts, not removed/reordered grid rows.
- */
 @Composable
 internal fun AppBookshelfRecentReads(
     books: List<BookshelfEntry>,
+    activityFor: (BookshelfEntry) -> LocalReadingActivity?,
     onBookClick: (BookshelfEntry) -> Unit,
     modifier: Modifier = Modifier,
     coverMemory: BookshelfCoverMemory? = null
 ) {
     if (books.isEmpty()) return
-    val order = remember(books.size) { recentReadOrder.filter { it < books.size } }
+    val fraction = when {
+        books.size == 1 -> 1f
+        appUsesWideLayout() -> .44f
+        else -> .87f
+    }
     val colors = MaterialTheme.colorScheme
-    val shape = AppShapes.cover
-    Layout(
-        modifier = modifier.fillMaxWidth().semantics { isTraversalGroup = true },
-        content = {
-            // A shallow, theme-aware shelf under the common baseline; purely decorative.
-            Box(Modifier.drawWithCache {
-                val edge = size.height * 0.65f
-                val platform = Path().apply {
-                    moveTo(edge, 0f)
-                    lineTo(size.width - edge, 0f)
-                    quadraticTo(size.width, size.height * 0.40f, size.width, size.height * 0.65f)
-                    quadraticTo(size.width, size.height, size.width - edge, size.height)
-                    lineTo(edge, size.height)
-                    quadraticTo(0f, size.height, 0f, size.height * 0.65f)
-                    quadraticTo(0f, size.height * 0.40f, edge, 0f)
-                    close()
-                }
-                val finish = Brush.verticalGradient(
-                    listOf(colors.surfaceContainerHighest, colors.surfaceContainerLow)
-                )
-                onDrawBehind { drawPath(platform, finish) }
-            })
-            order.forEach { rank ->
-                val entry = books[rank]
-                key(entry.bookKey) {
-                    val rankDescription = stringResource(R.string.bookshelf_recent_rank, rank + 1)
-                    val presentation = rememberBookshelfCover(entry, coverMemory)
-                    val cover = presentation.source
-                    val transition = rememberNovelCoverSource(entry.url, cover.url, cover.state, cachedImage = presentation.initialImage)
+    Column(modifier.fillMaxWidth()) {
+        AppSectionTitle(stringResource(R.string.bookshelf_sort_recent_read))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
+            itemsIndexed(books, key = { _, book -> book.bookKey }) { rank, entry ->
+                val rankLabel = stringResource(R.string.bookshelf_recent_rank, rank + 1)
+                val presentation = rememberBookshelfCover(entry, coverMemory)
+                val cover = presentation.source
+                val transition = rememberNovelCoverSource(entry.url, cover.url, cover.state,
+                    cachedImage = presentation.initialImage)
+                val title = entry.title.ifBlank { stringResource(R.string.download_unknown_novel) }
+                val activity = activityFor(entry)
+                Row(
+                    Modifier.fillParentMaxWidth(fraction).clip(AppShapes.prominent)
+                        .background(colors.surface).inkLandscape()
+                        .semantics { stateDescription = rankLabel }
+                        .clickable(role = Role.Button) { transition.open { onBookClick(entry) } }
+                        .padding(AppSpacing.lg),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.lg)
+                ) {
                     AppNovelCover(
                         coverUrl = cover.url,
                         onImageLoaded = {
@@ -86,66 +78,23 @@ internal fun AppBookshelfRecentReads(
                         },
                         initialImage = transition.initialImage,
                         coverState = cover.state,
-                        title = entry.title.ifBlank { stringResource(R.string.download_unknown_novel) },
-                        modifier = Modifier.then(transition.modifier)
-                            .shadow(
-                                elevation = if (rank == 0) 10.dp else 5.dp,
-                                shape = shape,
-                                clip = false,
-                                ambientColor = Color.Black.copy(alpha = 0.12f),
-                                spotColor = Color.Black.copy(alpha = 0.24f)
-                            )
-                            .clip(shape)
-                            .clickable(role = Role.Button, onClick = { transition.open { onBookClick(entry) } })
-                            .semantics(mergeDescendants = true) {
-                                stateDescription = rankDescription
-                                // TalkBack reads newest first, independent of the visual stacking.
-                                traversalIndex = rank.toFloat()
-                            }
+                        title = title,
+                        modifier = Modifier.then(transition.modifier).size(76.dp, 108.dp)
                     )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                        Text(title, style = AppTypography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (activity != null) {
+                            val progress = (activity.bookProgress ?: fullBookProgress(
+                                activity.chapterIndex, activity.totalChapters, activity.chapterProgress
+                            )).coerceIn(0f, 1f)
+                            Text(activity.chapterName, style = AppTypography.bodySmall, color = colors.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                            Text(stringResource(R.string.reader_book_progress_percent, (progress * 100).roundToInt()),
+                                style = AppTypography.labelMedium, color = colors.primary)
+                        }
+                    }
                 }
-            }
-        }
-    ) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val sideGutter = 12.dp.roundToPx()
-        val topGutter = 10.dp.roundToPx()
-        val bottomGutter = 14.dp.roundToPx()
-        val units = order.sumOf { recentReadScales[it].toDouble() }.toFloat() -
-            OVERLAP_FRACTION * (order.size - 1)
-        val availableWidth = (width - sideGutter * 2).coerceAtLeast(0)
-        val primaryWidth = minOf(
-            availableWidth / units,
-            168.dp.toPx(),
-            (constraints.maxHeight - topGutter - bottomGutter).coerceAtLeast(0) * COVER_ASPECT_RATIO
-        )
-        val covers = order.mapIndexed { index, rank ->
-            val coverWidth = (primaryWidth * recentReadScales[rank]).roundToInt()
-            measurables[index + 1].measure(
-                Constraints.fixed(coverWidth, (coverWidth / COVER_ASPECT_RATIO).roundToInt())
-            )
-        }
-        val overlap = (primaryWidth * OVERLAP_FRACTION).roundToInt()
-        val groupWidth = covers.sumOf { it.width } - overlap * (covers.size - 1)
-        val groupHeight = covers.maxOf { it.height }
-        val height = (topGutter + groupHeight + bottomGutter)
-            .coerceIn(constraints.minHeight, constraints.maxHeight)
-        val baseline = height - bottomGutter
-        val shelf = measurables.first().measure(
-            Constraints.fixed(
-                (groupWidth + 14.dp.roundToPx()).coerceAtMost(width),
-                12.dp.roundToPx()
-            )
-        )
-
-        layout(width, height) {
-            shelf.place((width - shelf.width) / 2, baseline - 8.dp.roundToPx())
-            var x = (width - groupWidth) / 2
-            covers.forEachIndexed { index, cover ->
-                // Absolute placement intentionally preserves the reference's 2-1-3-4 order.
-                // The newest cover also wins hit testing in the small overlap region.
-                cover.place(x, baseline - cover.height, zIndex = (4 - order[index]).toFloat())
-                x += cover.width - overlap
             }
         }
     }

@@ -1,5 +1,13 @@
 package com.breakyuna.esjzone.ui.page
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Checkbox
+import com.breakyuna.esjzone.ui.designsystem.AppTouchTarget
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.breakyuna.esjzone.ui.designsystem.selectionFeedback
+import com.breakyuna.esjzone.ui.designsystem.AppDialog
+import com.breakyuna.esjzone.ui.designsystem.AppPageTabs
 import com.breakyuna.esjzone.ui.designsystem.AppStateContent
 import com.breakyuna.esjzone.ui.designsystem.AppPagedContent
 import com.breakyuna.esjzone.ui.designsystem.wideListColumns
@@ -14,7 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import com.breakyuna.esjzone.ui.designsystem.AppShapes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,17 +37,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import com.breakyuna.esjzone.ui.designsystem.GlobalText as Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -110,6 +113,7 @@ object BookmarksPage : AppDestination {
         val bookmarkListState = rememberLazyListState()
         val underlineListState = rememberLazyListState()
         var tab by rememberSaveable { mutableStateOf(0) }
+        val feedback = LocalHapticFeedback.current
         var editing by remember { mutableStateOf(false) }
         var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
         var pendingDelete by remember { mutableStateOf<List<LocalBookmark>>(emptyList()) }
@@ -188,12 +192,11 @@ object BookmarksPage : AppDestination {
                             containerColor = MaterialTheme.colorScheme.background
                         )
                     )
-                    TabRow(selectedTabIndex = tab) {
-                        listOf(R.string.reader_bookmark_action, R.string.reader_underline_tab).forEachIndexed { index, label ->
-                            Tab(selected = tab == index, onClick = { tab = index; exitEditing() },
-                                text = { Text(stringResource(label)) })
-                        }
-                    }
+                    AppPageTabs(
+                        labels = listOf(stringResource(R.string.reader_bookmark_action), stringResource(R.string.reader_underline_tab)),
+                        selected = tab,
+                        modifier = Modifier.padding(horizontal = AppSpacing.lg)
+                    ) { tab = it; exitEditing() }
                 }
             }
         ) { padding ->
@@ -246,8 +249,13 @@ object BookmarksPage : AppDestination {
                                             BookmarkCard(
                                                 bookmark = bookmark,
                                                 cover = model.coverFor(bookmark),
+                                                onSelect = {
+                                                    selected = setOf(bookmark.id)
+                                                    editing = true
+                                                },
                                                 onOpen = {
                                                     if (editing) {
+                                                        feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         selected =
                                                             if (bookmark.id in selected)
                                                                 selected - bookmark.id
@@ -342,12 +350,17 @@ object BookmarksPage : AppDestination {
                                                 row,
                                                 editing,
                                                 row.id in selected,
+                                                onSelect = {
+                                                    selected = setOf(row.id)
+                                                    editing = true
+                                                },
                                                 onOpen = {
-                                                    if (editing)
+                                                    if (editing) {
+                                                        feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         selected =
                                                             if (row.id in selected) selected - row.id
                                                             else selected + row.id
-                                                    else {
+                                                    } else {
                                                         val chapter =
                                                             Chapter(row.chapterName, row.chapterKey, false)
                                                         navigator.pushIfNotCurrent(
@@ -373,41 +386,35 @@ object BookmarksPage : AppDestination {
             }
         }
 
-        if (showDeleteDialog) {
-            AlertDialog(
-                onDismissRequest = { if (!deleting) showDeleteDialog = false },
-                title = { Text(stringResource(
-                    if (deletingUnderlines) R.string.underline_delete_title else R.string.bookmark_delete_title,
-                    if (deletingUnderlines) pendingUnderlineDelete.size else pendingDelete.size)) },
-                text = {
-                    Column {
-                        Text(stringResource(R.string.bookmark_delete_confirm))
-                        if (deleteError) Text(
-                            stringResource(if (deletingUnderlines) R.string.underline_delete_failed else R.string.bookmark_delete_failed),
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(enabled = !deleting, onClick = {
-                        deleting = true
-                        deleteError = false
-                        val complete: (Boolean) -> Unit = { succeeded ->
-                            deleting = false
-                            if (succeeded) {
-                                showDeleteDialog = false
-                                exitEditing()
-                            } else deleteError = true
-                        }
-                        if (deletingUnderlines) underlineModel.delete(pendingUnderlineDelete, complete)
-                        else model.delete(pendingDelete, complete)
-                    }) {
-                        Text(stringResource(R.string.bookmark_delete_action), color = MaterialTheme.colorScheme.error)
-                    }
-                },
-                dismissButton = { TextButton(enabled = !deleting, onClick = { showDeleteDialog = false }) { Text(stringResource(android.R.string.cancel)) } }
-            )
-        }
+        AppDialog(
+            visible = showDeleteDialog,
+            onDismissRequest = { showDeleteDialog = false },
+            title = stringResource(
+                if (deletingUnderlines) R.string.underline_delete_title else R.string.bookmark_delete_title,
+                if (deletingUnderlines) pendingUnderlineDelete.size else pendingDelete.size
+            ),
+            message = stringResource(R.string.bookmark_delete_confirm),
+            confirmLabel = stringResource(R.string.bookmark_delete_action),
+            dismissLabel = stringResource(android.R.string.cancel),
+            destructive = true,
+            busy = deleting,
+            error = if (deleteError) stringResource(
+                if (deletingUnderlines) R.string.underline_delete_failed else R.string.bookmark_delete_failed
+            ) else null,
+            onConfirm = {
+                deleting = true
+                deleteError = false
+                val complete: (Boolean) -> Unit = { succeeded ->
+                    deleting = false
+                    if (succeeded) {
+                        showDeleteDialog = false
+                        exitEditing()
+                    } else deleteError = true
+                }
+                if (deletingUnderlines) underlineModel.delete(pendingUnderlineDelete, complete)
+                else model.delete(pendingDelete, complete)
+            }
+        )
     }
 }
 
@@ -415,6 +422,7 @@ object BookmarksPage : AppDestination {
 private fun BookmarkCard(
     bookmark: LocalBookmark,
     cover: CoverSource,
+    onSelect: () -> Unit,
     onOpen: () -> Unit,
     onDelete: () -> Unit,
     editing: Boolean,
@@ -423,6 +431,7 @@ private fun BookmarkCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .selectionFeedback(editing, selected)
             .clip(AppShapes.standard)
             .background(
                 if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
@@ -430,7 +439,11 @@ private fun BookmarkCard(
                 AppShapes.standard
             )
             .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, AppShapes.standard) else Modifier)
-            .clickable(onClick = onOpen)
+            .combinedClickable(
+                onClick = onOpen,
+                onLongClickLabel = stringResource(R.string.bookmark_edit),
+                onLongClick = if (editing) null else onSelect
+            )
             .semantics { role = Role.Button }
             .padding(AppSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
@@ -445,17 +458,17 @@ private fun BookmarkCard(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
             Text(validNovelTitle(bookmark.novelName, bookmark.novelId, bookmark.chapterUrl, bookmark.chapterName).ifBlank { stringResource(R.string.download_unknown_novel) }, style = AppTypography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val excerpt = bookmark.excerpt?.takeIf { it.isNotBlank() }
-            Text(bookmark.chapterName, style = AppTypography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(bookmark.chapterName, style = AppTypography.bodySmall, color = MaterialTheme.colorScheme.primary,
                 maxLines = if (excerpt == null) 2 else 1, overflow = TextOverflow.Ellipsis)
-            if (excerpt != null) Text(excerpt, style = AppTypography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (excerpt != null) Text(excerpt, style = AppTypography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = .07f),
+                    AppShapes.compact).padding(AppSpacing.sm))
         }
         if (editing) {
-            Icon(
-                if (selected) Icons.Filled.Check else Icons.Filled.BookmarkBorder,
-                contentDescription = null,
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Box(Modifier.size(AppTouchTarget.minimum), contentAlignment = Alignment.Center) {
+                Checkbox(checked = selected, onCheckedChange = null)
+            }
         } else {
             IconButton(onClick = onDelete) {
                 Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.bookmark_remove))

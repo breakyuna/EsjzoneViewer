@@ -1,5 +1,10 @@
 package com.breakyuna.esjzone.ui.product
 
+import com.breakyuna.esjzone.ui.designsystem.inkLandscape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -76,14 +81,15 @@ fun EmptyState(
     Column(
         modifier = modifier.fillMaxWidth().padding(AppSpacing.xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.md, Alignment.CenterVertically)
     ) {
-        AppLottieState(
-            asset = AppLottieAsset.EmptyState,
-            contentDescription = title
-        )
-        Text(title, style = AppTypography.titleMedium)
-        message?.let { Text(it, style = AppTypography.bodyMedium) }
+        Box(Modifier.size(168.dp, 104.dp).clip(AppShapes.prominent).inkLandscape(),
+            contentAlignment = Alignment.Center) {
+            AppLottieState(asset = AppLottieAsset.EmptyState, modifier = Modifier.size(64.dp))
+        }
+        Text(title, style = AppTypography.titleLarge, textAlign = TextAlign.Center)
+        message?.let { Text(it, style = AppTypography.bodyMedium, textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (actionLabel != null && onAction != null) Button(onClick = onAction) { Text(actionLabel) }
     }
 }

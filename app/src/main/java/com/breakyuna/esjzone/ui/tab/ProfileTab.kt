@@ -2,10 +2,14 @@
 
 package com.breakyuna.esjzone.ui.tab
 
+import com.breakyuna.esjzone.ui.designsystem.inkLandscape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.text.style.TextAlign
+import com.breakyuna.esjzone.ui.component.AppSectionTitle
 import com.breakyuna.esjzone.ui.designsystem.AppStateContent
 import com.breakyuna.esjzone.ui.designsystem.appUsesWideLayout
 import com.breakyuna.esjzone.ui.component.SelectableProse
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.breakyuna.esjzone.ui.designsystem.AppRefreshBox
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Bookmark
@@ -29,12 +32,9 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.QueryStats
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
@@ -52,25 +52,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.LinearGradientShader
-import androidx.compose.ui.graphics.Shader
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.breakyuna.esjzone.ui.designsystem.globalStringResource as stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.breakyuna.esjzone.R
 import com.breakyuna.esjzone.app.PresentationAccess
@@ -187,7 +172,7 @@ object ProfileTab : AppTab {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.navigation_profile), style = AppTypography.titleLarge) },
+                    title = { Text(stringResource(R.string.navigation_profile), style = AppTypography.headlineSmall) },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background
                     )
@@ -196,7 +181,7 @@ object ProfileTab : AppTab {
         ) { padding ->
             val navPadding = LocalFloatingNavPadding.current
             val layoutDirection = LocalLayoutDirection.current
-            PullToRefreshBox(
+            AppRefreshBox(
                 isRefreshing = loading,
                 onRefresh = { if (!loading) retry++ },
                 modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())
@@ -220,9 +205,7 @@ object ProfileTab : AppTab {
                                 ProfileHero(profile, domain, avatarCacheKey, loading, onRetry = { retry++ })
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
-                                // Retain the measured title space, including font scaling.
-                                Text(stringResource(R.string.profile_tools), style = AppTypography.labelMedium,
-                                    modifier = Modifier.clearAndSetSemantics {}, color = Color.Transparent)
+                                AppSectionTitle(stringResource(R.string.profile_tools))
                                 ProfileActions(menuItems) { navigator.pushIfNotCurrent(it.destination) }
                             }
                         }
@@ -230,9 +213,7 @@ object ProfileTab : AppTab {
                 } else {
                     item(key = "profile-hero") { ProfileHero(profile, domain, avatarCacheKey, loading, onRetry = { retry++ }) }
                     item(key = "profile-menu-title") {
-                        Text(stringResource(R.string.profile_tools), style = AppTypography.labelMedium,
-                            modifier = Modifier.padding(start = AppSpacing.xs, top = AppSpacing.sm).clearAndSetSemantics {},
-                            color = Color.Transparent)
+                        AppSectionTitle(stringResource(R.string.profile_tools))
                     }
                     item(key = "profile-actions") {
                         ProfileActions(menuItems) { navigator.pushIfNotCurrent(it.destination) }
@@ -259,193 +240,99 @@ private fun profileMenuItems(): List<ProfileMenuItem> = listOf(
 @Composable
 private fun ProfileActions(items: List<ProfileMenuItem>, onClick: (ProfileMenuItem) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
-        items.forEach { item ->
-            ProfileAction(item, modifier = Modifier.fillMaxWidth(), onClick = { onClick(item) })
+        items.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
+                pair.forEach { item ->
+                    ProfileAction(item, Modifier.weight(1f)) { onClick(item) }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
 
 @Composable
 private fun ProfileHero(profile: UserProfile?, domain: String, avatarCacheKey: String, loading: Boolean, onRetry: () -> Unit) {
-    val surface = MaterialTheme.colorScheme.surface
-    val gradientStart = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-    var heroHorizontalBounds by remember { mutableStateOf<Pair<Float, Float>?>(null) }
-    var experienceCenterX by remember { mutableStateOf<Float?>(null) }
-    val position = heroHorizontalBounds?.let { (left, width) ->
-        experienceCenterX?.let { if (width > 0f) ((it - left) / width).coerceIn(0f, 1f) else null }
-    } ?: 1f
-    val background = lerp(gradientStart, surface, position).compositeOver(surface)
-    val darkBackground = background.luminance() < 0.5f
-    val experienceBrush = remember(darkBackground) { experienceGradient(darkBackground) }
-    Card(shape = AppShapes.prominent, colors = CardDefaults.cardColors(containerColor = surface)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            gradientStart,
-                            surface
-                        )
-                    )
-                )
-                .onGloballyPositioned { coordinates ->
-                    heroHorizontalBounds = coordinates.positionInRoot().x to coordinates.size.width.toFloat()
-                }
-                .padding(AppSpacing.xl),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AppSpacing.lg)
-        ) {
-            AppStateContent(
-                profile to loading,
-                contentKey = { (value, busy) ->
-                    if (value != null) "result" else if (busy) "loading" else "empty"
-                },
-            ) { (profile, loading) ->
-                if (profile == null && loading) {
-                    AppShimmerPlaceholder(
-                        modifier = Modifier.size(72.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
-                    )
-                } else if (profile == null) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(AppShapes.prominent).background(colors.surface)
+            .inkLandscape().padding(AppSpacing.xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+    ) {
+        AppStateContent(
+            profile to loading,
+            contentKey = { (value, busy) ->
+                if (value != null) "result" else if (busy) "loading" else "empty"
+            }
+        ) { (user, busy) ->
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+            ) {
+                if (user == null && busy) {
+                    AppShimmerPlaceholder(Modifier.size(80.dp), shape = CircleShape)
+                    AppShimmerPlaceholder(Modifier.fillMaxWidth(.45f).height(24.dp))
+                } else if (user == null) {
                     AccountIconBadge(Icons.Filled.Person)
+                    Text(stringResource(R.string.navigation_profile), style = AppTypography.titleLarge)
+                    TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
                 } else {
                     AppProfileAvatarImage(
-                        model = EsjzoneUrls.resolve(profile.avatarUrl, EsjzoneUrls.baseForDomain(domain)),
+                        model = EsjzoneUrls.resolve(user.avatarUrl, EsjzoneUrls.baseForDomain(domain)),
                         cacheKey = avatarCacheKey,
-                        contentDescription = profile.name,
-                        modifier =
-                            Modifier.size(72.dp)
-                                .clip(CircleShape)
-                                .border(
-                                    0.5.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                    CircleShape,
-                                ),
+                        contentDescription = user.name,
+                        modifier = Modifier.size(80.dp).border(2.dp, colors.primary, CircleShape)
+                            .padding(5.dp).clip(CircleShape)
                     )
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                AppStateContent(
-                    profile to loading,
-                    contentKey = { (value, busy) ->
-                        if (value != null) "result" else if (busy) "loading" else "empty"
-                    },
-                ) { (profile, loading) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                        if (profile == null && loading) {
-                            AppShimmerPlaceholder(
-                                modifier = Modifier.fillMaxWidth(0.68f).height(28.dp),
-                                shape = AppShapes.compact,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
-                            )
-                            AppShimmerPlaceholder(
-                                modifier = Modifier.fillMaxWidth(0.44f).height(16.dp),
-                                shape = AppShapes.compact,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.11f),
-                            )
-                        } else if (profile == null) {
-                            Text(stringResource(R.string.navigation_profile), style = AppTypography.titleLarge)
-                            TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-                        } else {
-                            // The hero card has no gesture; name, level, registration and progress are
-                            // copyable.
-                            SelectableProse {
-                                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
-                                    ) {
-                                        Text(
-                                            text = profile.name,
-                                            style = AppTypography.titleLarge,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        profile.exp?.let {
-                                            // Material Text supplies a solid LocalContentColor when color is
-                                            // unspecified.
-                                            BasicText(
-                                                text = stringResource(R.string.profile_experience, it),
-                                                modifier =
-                                                    Modifier.onGloballyPositioned { coordinates ->
-                                                        experienceCenterX =
-                                                            coordinates.positionInRoot().x +
-                                                                coordinates.size.width / 2f
-                                                    },
-                                                style =
-                                                    AppTypography.bodySmall.copy(
-                                                        brush = experienceBrush,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                    ),
-                                                maxLines = 1,
-                                            )
-                                        }
-                                    }
-                                    profile.level?.let {
-                                        Text(
-                                            text = it.trim(),
-                                            style = AppTypography.bodySmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
+                    SelectableProse {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+                        ) {
+                            Text(user.name, style = AppTypography.headlineSmall, color = colors.onSurface,
+                                textAlign = TextAlign.Center)
+                            val experience = user.exp?.let { stringResource(R.string.profile_experience, it) }
+                            val details = listOfNotNull(user.level?.trim(), experience).joinToString("  ·  ")
+                            if (details.isNotBlank()) {
+                                Text(details, style = AppTypography.labelLarge, color = colors.primary,
+                                    textAlign = TextAlign.Center)
                             }
                         }
-                        Text(
-                            domain,
-                            style = AppTypography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                        )
                     }
                 }
-
             }
         }
-    }
-}
-
-private fun experienceGradient(darkBackground: Boolean): Brush {
-    val colors = if (darkBackground) {
-        listOf(Color(0xFFFFF3C4), Color(0xFFF7D26A), Color(0xFFD9A441), Color(0xFFA8741F))
-    } else {
-        listOf(
-            Color(0xFF2A1C06), Color(0xFF7A5416), Color(0xFFC99A2E),
-            Color(0xFFE8C566), Color(0xFFB8862B), Color(0xFF8A6218)
-        )
-    }
-    val stops = if (darkBackground) listOf(0f, 0.35f, 0.68f, 1f)
-        else listOf(0f, 0.16f, 0.40f, 0.60f, 0.80f, 1f)
-    return object : ShaderBrush() {
-        // CSS 135 degrees, including for text bounds that are not square.
-        override fun createShader(size: Size): Shader = LinearGradientShader(
-            from = Offset((size.width - size.height) / 4f, (size.height - size.width) / 4f),
-            to = Offset((3f * size.width + size.height) / 4f, (3f * size.height + size.width) / 4f),
-            colors = colors,
-            colorStops = stops
-        )
+        Text(domain, style = AppTypography.bodySmall, color = colors.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun ProfileAction(item: ProfileMenuItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val containerModifier = modifier.containerTransformSource(item.target)
-    val contentModifier = Modifier.containerTransformContent()
-    Surface(onClick = onClick, modifier = containerModifier, shape = AppShapes.standard, color = MaterialTheme.colorScheme.surface) {
-        Row(
-            contentModifier.fillMaxWidth().heightIn(min = 64.dp).padding(AppSpacing.lg),
-            horizontalArrangement = Arrangement.spacedBy(AppSpacing.md),
-            verticalAlignment = Alignment.CenterVertically
+private fun ProfileAction(item: ProfileMenuItem, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val accent = when (item.target) {
+        ContainerTransformTarget.READING_STATISTICS, ContainerTransformTarget.EXPERIENCE_RECORDS -> colors.tertiary
+        ContainerTransformTarget.BOOKMARKS, ContainerTransformTarget.SYSTEM_MESSAGES -> colors.primary
+        else -> colors.secondary
+    }
+    Surface(
+        onClick = onClick,
+        modifier = modifier.containerTransformSource(item.target),
+        shape = AppShapes.standard,
+        color = colors.surface
+    ) {
+        Column(
+            Modifier.containerTransformContent().fillMaxWidth().padding(AppSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
-            Icon(item.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-            Text(item.title, style = AppTypography.labelLarge, modifier = Modifier.weight(1f))
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
-                tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(18.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Icon(item.icon, null, tint = accent, modifier = Modifier.size(36.dp)
+                    .background(accent.copy(alpha = .1f), AppShapes.compact).padding(7.dp))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+                    tint = colors.outline, modifier = Modifier.size(18.dp))
+            }
+            Text(item.title, style = AppTypography.titleSmall)
         }
     }
 }

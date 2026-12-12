@@ -1,5 +1,8 @@
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.contentArrival
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -94,7 +97,7 @@ object CacheRecordsPage : AppDestination {
         val timeFormat = remember { DateTimeFormatter.ofPattern("HH:mm:ss.SSS").withZone(ZoneId.systemDefault()) }
         Scaffold(topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.cache_records), style = AppTypography.titleMedium) },
+                title = { Text(stringResource(R.string.cache_records), style = AppTypography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 navigationIcon = { BackIconButton { navigator.pop() } },
                 actions = {
                     IconButton(onClick = { export.launch("cache-analysis-${System.currentTimeMillis()}.json") },
@@ -110,12 +113,14 @@ object CacheRecordsPage : AppDestination {
             LazyColumn(Modifier.fillMaxSize().padding(padding).accountContentWidth(),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                 item(key = "controls") {
-                    Column {
+                    Column(Modifier.padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm)
+                        .clip(AppShapes.standard).background(MaterialTheme.colorScheme.surface)
+                        .padding(vertical = AppSpacing.sm)) {
                         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
                             .clickable(enabled = !operation.busy) { limitInput = limit.toString(); editLimit = true }
                             .padding(horizontal = AppSpacing.lg), verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.cache_limit), style = AppTypography.bodyMedium, modifier = Modifier.weight(1f))
-                            Text(stringResource(R.string.cache_limit_value, limit), style = AppTypography.labelLarge,
+                            Text(stringResource(R.string.cache_limit_value, limit), style = AppTypography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary)
                         }
                         Column(Modifier.fillMaxWidth().padding(horizontal = AppSpacing.lg),
@@ -181,7 +186,9 @@ object CacheRecordsPage : AppDestination {
         if (editLimit) {
             val parsed = limitInput.toIntOrNull()
             val valid = parsed != null && parsed in SettingsDefaults.MIN_PAGE_CACHE_MIB..SettingsDefaults.MAX_PAGE_CACHE_MIB
-            AlertDialog(onDismissRequest = { editLimit = false },
+            AlertDialog(
+                modifier = Modifier.contentArrival(),
+                onDismissRequest = { editLimit = false },
                 title = { Text(stringResource(R.string.cache_limit)) },
                 text = {
                     OutlinedTextField(value = limitInput, onValueChange = { limitInput = it }, singleLine = true,

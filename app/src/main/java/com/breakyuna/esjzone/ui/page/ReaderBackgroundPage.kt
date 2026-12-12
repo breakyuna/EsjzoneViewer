@@ -1,5 +1,8 @@
 package com.breakyuna.esjzone.ui.page
 
+import androidx.compose.ui.draw.clip
+import com.breakyuna.esjzone.ui.designsystem.AppShapes
+import androidx.compose.ui.draw.shadow
 import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -160,7 +163,7 @@ object ReaderBackgroundPage : AppDestination {
             Scaffold(
                 topBar = {
                     TopAppBar(
-                        title = { Text(stringResource(R.string.reader_background_image), style = AppTypography.titleMedium) },
+                        title = { Text(stringResource(R.string.reader_background_image), style = AppTypography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                         navigationIcon = { BackIconButton { if (!state.saving) navigator.pop() } },
                         actions = {
                             TextButton(onClick = model::apply, enabled = state.canApply) {
@@ -187,7 +190,8 @@ object ReaderBackgroundPage : AppDestination {
                             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 val width = minOf(maxWidth * 0.86f, maxHeight * aspect)
                                 if (state.preview != null) {
-                                    previewContent(Modifier.width(width).aspectRatio(aspect).clickable { fullScreen = true })
+                                    previewContent(Modifier.width(width).aspectRatio(aspect)
+                                        .shadow(6.dp, AppShapes.standard).clip(AppShapes.standard).clickable { fullScreen = true })
                                 } else if (state.loading || state.previewBusy) {
                                     CircularProgressIndicator()
                                 } else {
@@ -210,7 +214,7 @@ object ReaderBackgroundPage : AppDestination {
                             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(8.dp).background(bottomShadow))
                         }
                     }
-                    if (state.source != null) Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    if (state.source != null) Surface(shape = AppShapes.prominent, color = MaterialTheme.colorScheme.surface) {
                         Column(Modifier.fillMaxWidth().heightIn(max = 300.dp).accountContentWidth().padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm)) {
                             ReaderImageAppearanceControls(value = state.draft,
                                 enabled = !state.loading && !state.saving, onChange = model::updateAppearance)

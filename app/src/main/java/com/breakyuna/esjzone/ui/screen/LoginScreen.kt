@@ -1,4 +1,8 @@
 package com.breakyuna.esjzone.ui.screen
+import com.breakyuna.esjzone.ui.designsystem.InkBookMark
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Row
+import com.breakyuna.esjzone.ui.designsystem.inkLandscape
 import com.breakyuna.esjzone.ui.designsystem.AppStateContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -14,7 +18,6 @@ import com.breakyuna.esjzone.app.PresentationAccess
 import com.breakyuna.esjzone.network.LoadFailureKind
 import com.breakyuna.esjzone.network.loadFailureKind
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -51,8 +53,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import com.breakyuna.esjzone.ui.designsystem.globalStringResource as stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -135,6 +135,7 @@ object LoginScreen : AppDestination {
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
+                .inkLandscape()
                 .safeDrawingPadding()
                 .imePadding(),
             contentAlignment = Alignment.Center
@@ -148,30 +149,23 @@ object LoginScreen : AppDestination {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.esjzone_icon_round),
-                        contentDescription = stringResource(R.string.app_name),
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                    )
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = AppTypography.displayMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    InkBookMark(Modifier.size(56.dp))
+                    Text(stringResource(R.string.app_name), style = AppTypography.displayLarge,
+                        color = MaterialTheme.colorScheme.primary)
                 }
 
                 AppGroup {
                     AppSectionHeader(
                         title = stringResource(R.string.login_account_title),
-                        modifier = Modifier.padding(top = 8.dp)
+                        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
                     )
                     OutlinedTextField(
+                        shape = AppShapes.standard,
                         value = email,
                         onValueChange = { email = it; emailError = false; accountMismatch = false; loginFailed = false; loginNetworkFailed = false },
                         modifier = Modifier
@@ -191,6 +185,7 @@ object LoginScreen : AppDestination {
                         )
                     )
                     OutlinedTextField(
+                        shape = AppShapes.standard,
                         value = password,
                         onValueChange = { password = it; passwordError = false; loginFailed = false; loginNetworkFailed = false },
                         modifier = Modifier
@@ -257,8 +252,8 @@ object LoginScreen : AppDestination {
                         enabled = !loggingIn,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        shape = AppShapes.standard
+                            .padding(16.dp).heightIn(min = 54.dp),
+                        shape = AppShapes.pill
                     ) {
                         AppStateContent(loggingIn, contentKey = { it }) { busy ->
                             if (busy) {

@@ -1,5 +1,15 @@
 package com.breakyuna.esjzone.ui.tab
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
 import com.breakyuna.esjzone.ui.designsystem.AppMotion
 import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
 import com.breakyuna.esjzone.ui.designsystem.rememberTouchExplorationEnabled
@@ -19,12 +29,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,7 +40,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Whatshot
@@ -49,7 +55,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.breakyuna.esjzone.ui.designsystem.globalStringResource as stringResource
@@ -85,11 +90,9 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-private val HOME_WEEKLY_POPULAR_COVER_WIDTH = 106.dp
-private val HOME_WEEKLY_POPULAR_CONTENT_HEIGHT = 172.dp
-internal val HOME_WEEKLY_POPULAR_CARD_HEIGHT = 196.dp
-internal val HOME_WEEKLY_POPULAR_INDICATOR_SIZE = 7.dp
-private const val HOME_WEEKLY_POPULAR_AUTO_PLAY_MS = 4_000L
+internal val HOME_WEEKLY_POPULAR_CARD_HEIGHT = 248.dp
+internal val HOME_WEEKLY_POPULAR_INDICATOR_SIZE = 4.dp
+private const val HOME_WEEKLY_POPULAR_AUTO_PLAY_MS = 6_000L
 private const val HOME_WEEKLY_POPULAR_ANIMATION_MS = AppMotion.carousel
 private const val HOME_COLLECTION_MAX_ITEMS = 16
 
@@ -138,10 +141,12 @@ internal fun LazyListScope.weeklyPopularCarousel(
             }
         }
 
+        val cardInteractions = remember(visible.size) { List(visible.size) { MutableInteractionSource() } }
+        val presses = cardInteractions.map { it.collectIsPressedAsState() }
         val reducedMotion = LocalReduceMotion.current
         val touchExploration = rememberTouchExplorationEnabled()
         LaunchedEffect(pagerState, visible.size, lifecycleOwner, reducedMotion, touchExploration) {
-            if (reducedMotion || touchExploration) return@LaunchedEffect
+            if (visible.size == 1 || reducedMotion || touchExploration) return@LaunchedEffect
             lifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
                 // Navigation can cancel an auto-play animation between pages. The
                 // saveable pager state retains that offset, so settle it on return.
@@ -162,7 +167,7 @@ internal fun LazyListScope.weeklyPopularCarousel(
                         }
                         continue
                     }
-                    if (enriching) continue
+                    if (enriching || presses.any { it.value }) continue
                     try {
                         pagerState.animateScrollToPage(
                             page = pagerState.currentPage + 1,
@@ -189,7 +194,16 @@ internal fun LazyListScope.weeklyPopularCarousel(
                 WeeklyPopularCard(
                     novel = novel,
                     target = target,
-                    modifier = Modifier.containerTransformSource(target),
+                    interactionSource = cardInteractions[page % visible.size],
+                    modifier = Modifier.graphicsLayer {
+                        if (!reducedMotion && !wide) {
+                            val distance = kotlin.math.abs(
+                                (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                            ).coerceIn(0f, 1f)
+                            scaleY = 1f - .08f * distance
+                            alpha = 1f - .32f * distance
+                        }
+                    }.containerTransformSource(target),
                     onClick = { onNovelClick(novel, page) }
                 )
             }
@@ -203,27 +217,22 @@ internal fun LazyListScope.weeklyPopularCarousel(
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.home_carousel_previous))
                     }
                 }
-                visible.indices.forEach { index ->
-                    // Interpolate directly from the gesture, including the last-to-first wrap.
+                val colors = MaterialTheme.colorScheme
+                Canvas(Modifier.width(132.dp).height(HOME_WEEKLY_POPULAR_INDICATOR_SIZE)) {
                     val position = (pagerState.currentPage % visible.size) + pagerState.currentPageOffsetFraction
-                    val distance = kotlin.math.abs(position - index)
-                    val wrappedDistance = minOf(distance, kotlin.math.abs(distance - visible.size))
-                    // A single book remains selected while the infinite pager moves between copies.
-                    val selectedFraction = if (visible.size == 1) 1f else (1f - wrappedDistance).coerceIn(0f, 1f)
-                    Box(
-                        Modifier
-                            .padding(horizontal = 3.dp)
-                            .width(HOME_WEEKLY_POPULAR_INDICATOR_SIZE + (28.dp - HOME_WEEKLY_POPULAR_INDICATOR_SIZE) * selectedFraction)
-                            .height(HOME_WEEKLY_POPULAR_INDICATOR_SIZE)
-                            .clip(CircleShape)
-                            .background(
-                                androidx.compose.ui.graphics.lerp(
-                                    MaterialTheme.colorScheme.outlineVariant,
-                                    MaterialTheme.colorScheme.primary,
-                                    selectedFraction
-                                )
-                            )
-                    )
+                    val slot = size.width / visible.size
+                    val gap = minOf(4.dp.toPx(), slot * .3f)
+                    visible.indices.forEach { index ->
+                        val distance = kotlin.math.abs(position - index)
+                        val wrapped = minOf(distance, kotlin.math.abs(distance - visible.size))
+                        val strength = if (visible.size == 1) 1f else (1f - wrapped).coerceIn(0f, 1f)
+                        drawRoundRect(
+                            color = androidx.compose.ui.graphics.lerp(colors.outlineVariant, colors.primary, strength),
+                            topLeft = Offset(slot * index + gap / 2f, 0f),
+                            size = Size(slot - gap, size.height),
+                            cornerRadius = CornerRadius(size.height / 2f)
+                        )
+                    }
                 }
                 if (wide) {
                     IconButton(onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) } }) {
@@ -239,143 +248,77 @@ internal fun LazyListScope.weeklyPopularCarousel(
 private fun WeeklyPopularCard(
     novel: WeeklyPopularNovel,
     target: ContainerTransformTarget,
+    interactionSource: MutableInteractionSource,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val coverSource = rememberNovelCoverSource(
         novel.url, novel.coverUrl, novel.coverState, enableSharedElement = false
     )
-    val semantics = appSemanticColors()
+    val heat = appSemanticColors()
     Card(
         onClick = { coverSource.open(onClick) },
-        modifier = modifier.fillMaxWidth().height(HOME_WEEKLY_POPULAR_CARD_HEIGHT),
+        interactionSource = interactionSource,
+        modifier = modifier.fillMaxWidth(),
         shape = AppShapes.prominent,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
     ) {
         AppCoverBackdrop(
             coverUrl = novel.coverUrl,
             coverState = novel.coverState,
             initialImage = coverSource.initialImage,
             backgroundModifier = Modifier.homeCarouselSharedElement(target, HomeCarouselElement.BACKDROP),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .homeCarouselForeground(target)
-                    .containerTransformContent()
-                    .padding(start = 14.dp, end = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = HOME_WEEKLY_POPULAR_CARD_HEIGHT)
+                    .homeCarouselForeground(target).containerTransformContent()
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.lg),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(HOME_WEEKLY_POPULAR_COVER_WIDTH)
-                        .height(HOME_WEEKLY_POPULAR_CONTENT_HEIGHT)
-                ) {
-                    AppNovelCover(
-                        coverUrl = novel.coverUrl,
-                        onImageLoaded = coverSource.onImageLoaded,
-                        initialImage = coverSource.initialImage,
-                        coverState = novel.coverState,
-                        title = novel.name,
-                        modifier = Modifier
-                            .homeCarouselSharedElement(target, HomeCarouselElement.COVER)
-                            .fillMaxSize(),
-                        isAdult = novel.isAdult
-                    )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                     Text(
-                        text = stringResource(R.string.home_weekly_popular_badge, novel.rank),
-                        style = MaterialTheme.typography.labelSmall,
+                        stringResource(R.string.home_weekly_popular_badge, novel.rank),
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(MaterialTheme.colorScheme.primary)
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                        color = heat.onHeat,
+                        modifier = Modifier.background(heat.heat, RoundedCornerShape(5.dp))
+                            .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xxs)
                     )
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(HOME_WEEKLY_POPULAR_CONTENT_HEIGHT)
-                ) {
                     Text(
-                        text = novel.name,
-                        modifier = Modifier.homeCarouselSharedElement(target, HomeCarouselElement.TITLE),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        novel.name, modifier = Modifier.homeCarouselSharedElement(target, HomeCarouselElement.TITLE),
+                        style = MaterialTheme.typography.headlineSmall, color = Color.White,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(4.dp))
                     Text(
-                        text = novel.descriptionPreview.ifBlank { stringResource(R.string.home_weekly_popular_no_description) },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.84f),
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = novel.author
-                            ?.takeIf(String::isNotBlank)
-                            ?.let { stringResource(R.string.home_weekly_popular_author, it) }
-                            ?: " ",
+                        listOfNotNull(novel.author, novel.type).filter { it.isNotBlank() }.joinToString("  ·  "),
                         modifier = Modifier.homeCarouselSharedElement(target, HomeCarouselElement.AUTHOR),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.9f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .9f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = novel.type
-                            .takeIf(String::isNotBlank)
-                            ?.let { stringResource(R.string.home_weekly_popular_type, it) }
-                            ?: " ",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.72f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        novel.descriptionPreview.ifBlank { stringResource(R.string.home_weekly_popular_no_description) },
+                        style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = .88f),
+                        maxLines = 3, overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Card(
-                        shape = RoundedCornerShape(8.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = semantics.heat,
-                            contentColor = semantics.onHeat
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                        Icon(Icons.Filled.Whatshot, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Text(
+                            stringResource(R.string.home_weekly_popular_heat, formatWeeklyHeat(novel.weeklyViews)),
+                            style = MaterialTheme.typography.labelMedium, color = Color.White,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Whatshot,
-                                contentDescription = null,
-                                tint = semantics.onHeat,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(Modifier.width(3.dp))
-                            Text(
-                                text = stringResource(
-                                    R.string.home_weekly_popular_heat,
-                                    formatWeeklyHeat(novel.weeklyViews)
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = semantics.onHeat
-                            )
-                        }
                     }
                 }
+                AppNovelCover(
+                    coverUrl = novel.coverUrl, onImageLoaded = coverSource.onImageLoaded,
+                    initialImage = coverSource.initialImage, coverState = novel.coverState,
+                    title = novel.name, isAdult = novel.isAdult,
+                    modifier = Modifier.widthIn(max = 350.dp).fillMaxWidth(.41f)
+                        .aspectRatio(.7f).homeCarouselSharedElement(target, HomeCarouselElement.COVER)
+                )
             }
         }
     }

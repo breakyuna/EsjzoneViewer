@@ -1,5 +1,6 @@
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.contentArrival
 import android.net.Uri
 import android.os.SystemClock
 import android.webkit.CookieManager
@@ -59,6 +60,7 @@ internal fun WenkuVerificationDialog(
     }
     if (browser == null) {
         AlertDialog(
+            modifier = Modifier.contentArrival(),
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.wenku_webview_unavailable)) },
             text = { Text(stringResource(R.string.wenku_webview_unavailable_desc)) },
@@ -67,6 +69,7 @@ internal fun WenkuVerificationDialog(
         return
     }
     AlertDialog(
+        modifier = Modifier.contentArrival(),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.wenku_verification_title)) },
         text = {

@@ -1,5 +1,6 @@
 package com.breakyuna.esjzone.ui.designsystem
 
+import androidx.compose.animation.core.tween
 import android.content.res.Configuration
 
 import androidx.compose.foundation.layout.Arrangement
@@ -121,6 +122,14 @@ internal fun <T> PreserveAdaptiveListAnchor(
     }
 }
 
+@Composable
+internal fun LazyItemScope.appItemMotion(): Modifier =
+    if (LocalReduceMotion.current) Modifier else Modifier.animateItem(
+        fadeInSpec = tween(AppMotion.short),
+        placementSpec = AppMotion.spatialDefault(),
+        fadeOutSpec = tween(AppMotion.quick)
+    )
+
 /** Full-width headers/feedback keep their lazy keys; only the actual records form rows. */
 internal fun <T> LazyListScope.adaptiveItems(
     items: List<T>,
@@ -130,7 +139,10 @@ internal fun <T> LazyListScope.adaptiveItems(
     itemContent: @Composable LazyItemScope.(T) -> Unit
 ) {
     if (columns == 1) {
-        items(items, key = key, contentType = contentType, itemContent = itemContent)
+        items(items, key = key, contentType = contentType) { item ->
+            val itemScope = this
+            Box(appItemMotion().fillMaxWidth()) { itemScope.itemContent(item) }
+        }
     } else {
         items(
             count = (items.size + columns - 1) / columns,
@@ -138,7 +150,7 @@ internal fun <T> LazyListScope.adaptiveItems(
             contentType = { row -> "wide-row:$columns:${contentType(items[row * columns])}" }
         ) { row ->
             val itemScope = this
-            Row(Modifier.fillMaxWidth().animateItem(), horizontalArrangement = Arrangement.spacedBy(AppSpacing.lg)) {
+            Row(appItemMotion().fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppSpacing.lg)) {
                 repeat(columns) { column ->
                     val index = row * columns + column
                     if (index < items.size) {

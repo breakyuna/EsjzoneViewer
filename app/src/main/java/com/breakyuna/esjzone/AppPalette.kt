@@ -10,7 +10,7 @@ enum class AppPalette {
     MONOCHROME;
 
     companion object {
-        val default: AppPalette = MONOCHROME
+        val default: AppPalette = INK
         val dynamicSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
         /** Palettes offered on this device, in display order. */

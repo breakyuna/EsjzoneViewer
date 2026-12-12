@@ -7,7 +7,7 @@ import com.breakyuna.esjzone.ui.designsystem.wideContentWidth
 import com.breakyuna.esjzone.ui.designsystem.wideListColumns
 import com.breakyuna.esjzone.ui.designsystem.PreserveAdaptiveListAnchor
 import com.breakyuna.esjzone.ui.designsystem.adaptiveItems
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.breakyuna.esjzone.ui.designsystem.AppRefreshBox
 import androidx.lifecycle.viewModelScope
 
 import androidx.compose.foundation.layout.Arrangement
@@ -76,7 +76,7 @@ class CategoryPage(private val category: Category) : AppDestination {
             onBack = { navigator.pop() }
         ) { padding ->
             val state by model.state.collectAsStateWithLifecycle()
-            PullToRefreshBox(
+            AppRefreshBox(
                 isRefreshing = state is CategoryPageModel.State.Loading,
                 onRefresh = model::retry,
                 modifier = Modifier.fillMaxSize()

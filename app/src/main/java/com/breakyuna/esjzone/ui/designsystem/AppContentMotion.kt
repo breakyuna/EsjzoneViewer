@@ -1,5 +1,15 @@
 package com.breakyuna.esjzone.ui.designsystem
 
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -41,11 +51,12 @@ fun AppSelectionReveal(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val reduced = LocalReduceMotion.current
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = expandHorizontally(tween(AppMotion.standard)) + fadeIn(tween(AppMotion.quick)),
-        exit = shrinkHorizontally(tween(AppMotion.standard)) + fadeOut(tween(AppMotion.quick)),
+        enter = if (reduced) EnterTransition.None else expandHorizontally(tween(AppMotion.standard)) + fadeIn(tween(AppMotion.quick)),
+        exit = if (reduced) ExitTransition.None else shrinkHorizontally(tween(AppMotion.standard)) + fadeOut(tween(AppMotion.quick)),
     ) {
         content()
     }
@@ -87,7 +98,10 @@ fun Modifier.contentArrival(key: Any = Unit, delayMillis: Int = 0): Modifier {
         revealed = true
         alpha.animateTo(1f, tween(AppMotion.standard, delayMillis = delayMillis))
     }
-    return graphicsLayer { this.alpha = alpha.value }
+    return graphicsLayer {
+        this.alpha = alpha.value
+        translationY = (1f - alpha.value) * 10.dp.toPx()
+    }
 }
 
 /** State-type keys keep ordinary result refreshes in the same composition. */
@@ -150,7 +164,7 @@ fun AppPagedContent(page: Int, modifier: Modifier = Modifier, content: @Composab
 }
 
 @Composable
-private fun MotionContent(active: Boolean, content: @Composable () -> Unit) {
+internal fun MotionContent(active: Boolean, content: @Composable BoxScope.() -> Unit) {
     Box(
         Modifier.then(if (active) Modifier else Modifier.clearAndSetSemantics {}).pointerInput(
             active
@@ -165,4 +179,32 @@ private fun MotionContent(active: Boolean, content: @Composable () -> Unit) {
     ) {
         content()
     }
+}
+
+@Composable
+internal fun Modifier.selectionFeedback(editing: Boolean, checked: Boolean): Modifier {
+    if (!editing) return this
+    val target = semantics { selected = checked }
+    if (LocalReduceMotion.current) return target
+    val scale = animateFloatAsState(
+        if (checked) .976f else 1f, AppMotion.spatialFast(), label = "SelectionScale"
+    )
+    return target.graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
+
+@Composable
+internal fun AppMenuChevron(expanded: Boolean) {
+    val angle = animateFloatAsState(
+        if (expanded) 180f else 0f,
+        if (LocalReduceMotion.current) snap() else AppMotion.spatialDefault(),
+        label = "MenuChevron"
+    )
+    Icon(
+        Icons.Filled.ExpandMore, contentDescription = null,
+        modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = angle.value },
+        tint = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }

@@ -17,8 +17,8 @@ fun AppGroup(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = AppShapes.standard,
-        color = appSurfaceColors().subtle,
+        shape = AppShapes.prominent,
+        color = appSurfaceColors().card,
         content = { Column(content = content) }
     )
 }

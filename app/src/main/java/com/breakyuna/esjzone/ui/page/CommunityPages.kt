@@ -2,8 +2,9 @@
 
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.component.AppSectionTitle
 import com.breakyuna.esjzone.ui.designsystem.AppStateContent
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.breakyuna.esjzone.ui.designsystem.AppRefreshBox
 import androidx.lifecycle.viewModelScope
 import com.breakyuna.esjzone.app.PresentationAccess
 
@@ -43,7 +44,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import com.breakyuna.esjzone.ui.designsystem.GlobalText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -125,7 +125,7 @@ object ForumPage : AppDestination {
                 onBack = { navigator.pop() }
             )
 
-            PullToRefreshBox(
+            AppRefreshBox(
                 isRefreshing = state is CommunityState.Loading,
                 onRefresh = model::retry,
                 modifier = Modifier.weight(1f).fillMaxWidth()
@@ -239,7 +239,7 @@ class ForumCategoryPage(private val category: ForumCategory) : AppDestination {
                 .background(MaterialTheme.colorScheme.background)
         ) {
             CommunityTopBar(title = category.name, onBack = { navigator.pop() })
-            PullToRefreshBox(
+            AppRefreshBox(
                 isRefreshing = state is CommunityState.Loading,
                 onRefresh = model::retry,
                 modifier = Modifier.weight(1f).fillMaxWidth()
@@ -320,7 +320,7 @@ class ForumBoardPage(private val thread: ForumThread) : AppDestination {
                 .background(MaterialTheme.colorScheme.background)
         ) {
             CommunityTopBar(title = thread.title, onBack = { navigator.pop() })
-            PullToRefreshBox(
+            AppRefreshBox(
                 isRefreshing = state is CommunityState.Loading,
                 onRefresh = model::retry,
                 modifier = Modifier.weight(1f).fillMaxWidth()
@@ -452,7 +452,7 @@ class ForumPostPage(private val topic: ForumTopic) : AppDestination {
                     )
                 }
             )
-            PullToRefreshBox(
+            AppRefreshBox(
                 isRefreshing = syncRunning,
                 onRefresh = ::refreshAll,
                 modifier = Modifier.weight(1f).fillMaxWidth()
@@ -590,30 +590,10 @@ class ChapterCommentsPage(
 
 @Composable
 private fun ForumGroupHeader(name: String, boardCount: Int) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = AppSpacing.xs, bottom = AppSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-    ) {
-        Text(
-            text = name,
-            style = AppTypography.titleLarge,
-            modifier = Modifier.weight(1f)
-        )
-        Surface(
-            shape = AppShapes.pill,
-            color = appStateColors().containerRaised
-        ) {
-            Text(
-                text = stringResource(R.string.forum_board_count, boardCount),
-                style = AppTypography.labelMedium,
-                color = appStateColors().contentMuted,
-                modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs)
-            )
-        }
-    }
+    AppSectionTitle(
+        title = name,
+        supportingText = stringResource(R.string.forum_board_count, boardCount)
+    )
 }
 
 private fun ForumCategory.isAdultBoard(): Boolean =
@@ -640,7 +620,7 @@ private fun ForumCategoryCard(
         modifier = Modifier.fillMaxWidth(),
         shape = cardShape,
         colors = CardDefaults.cardColors(containerColor = appStateColors().containerRaised),
-        elevation = CardDefaults.cardElevation(defaultElevation = AppElevation.raised)
+        elevation = CardDefaults.cardElevation(defaultElevation = AppElevation.flat)
     ) {
         Row(
             modifier = Modifier.padding(AppSpacing.lg),
@@ -648,7 +628,8 @@ private fun ForumCategoryCard(
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
             Box(
-                modifier = Modifier.size(AppTouchTarget.minimum),
+                modifier = Modifier.size(AppTouchTarget.minimum)
+                    .background(MaterialTheme.colorScheme.primaryContainer, AppShapes.standard),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -703,7 +684,7 @@ private fun ForumThreadCard(thread: ForumThread, onClick: () -> Unit) {
             .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
         shape = AppShapes.standard,
         colors = CardDefaults.cardColors(containerColor = appStateColors().containerRaised),
-        elevation = CardDefaults.cardElevation(defaultElevation = AppElevation.raised)
+        elevation = CardDefaults.cardElevation(defaultElevation = AppElevation.flat)
     ) {
         Column(modifier = Modifier.padding(AppSpacing.lg)) {
             Text(
@@ -806,7 +787,7 @@ private fun ForumNovelBoardContent(
                     .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.md),
                 shape = AppShapes.standard,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = AppElevation.raised)
+                elevation = CardDefaults.cardElevation(defaultElevation = AppElevation.flat)
             ) {
                 Column(modifier = Modifier.padding(AppSpacing.lg)) {
                     Text(
@@ -863,12 +844,12 @@ private fun ForumTopicCard(topic: ForumTopic, onClick: () -> Unit) {
             .padding(horizontal = AppSpacing.lg, vertical = AppSpacing.xs),
         shape = AppShapes.standard,
         colors = CardDefaults.cardColors(containerColor = appStateColors().containerRaised),
-        elevation = CardDefaults.cardElevation(defaultElevation = AppElevation.raised)
+        elevation = CardDefaults.cardElevation(defaultElevation = AppElevation.flat)
     ) {
         Column(modifier = Modifier.padding(AppSpacing.lg)) {
             Text(
                 text = topic.title,
-                style = AppTypography.titleMedium,
+                style = AppTypography.titleLarge,
                 fontWeight = FontWeight.SemiBold
             )
             val authorAndDate = listOfNotNull(topic.author, topic.createdAt)

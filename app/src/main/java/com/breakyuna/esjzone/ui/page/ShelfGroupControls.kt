@@ -1,5 +1,7 @@
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.contentArrival
+import com.breakyuna.esjzone.ui.designsystem.AppDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -124,23 +126,20 @@ internal fun ShelfGroupDialogs(
                 }
             )
         }
-        ShelfGroupDialog.DELETE -> AlertDialog(
+        ShelfGroupDialog.DELETE -> AppDialog(
+            visible = true,
             onDismissRequest = cancel,
-            title = { Text(stringResource(R.string.group_delete)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.group_delete_hint, original))
-                    GroupOperationError(failed)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { onDelete(original) }, enabled = !saving) {
-                    Text(stringResource(R.string.group_delete), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = cancel, enabled = !saving) { Text(stringResource(android.R.string.cancel)) } }
+            title = stringResource(R.string.group_delete),
+            message = stringResource(R.string.group_delete_hint, original),
+            confirmLabel = stringResource(R.string.group_delete),
+            dismissLabel = stringResource(android.R.string.cancel),
+            destructive = true,
+            busy = saving,
+            error = if (failed) stringResource(R.string.group_error) else null,
+            onConfirm = { onDelete(original) }
         )
         ShelfGroupDialog.MANAGE -> AlertDialog(
+            modifier = Modifier.contentArrival(),
             onDismissRequest = cancel,
             title = { Text(stringResource(R.string.group_manage)) },
             text = {
@@ -168,6 +167,7 @@ internal fun ShelfGroupDialogs(
             confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.group_done)) } }
         )
         ShelfGroupDialog.MOVE -> AlertDialog(
+            modifier = Modifier.contentArrival(),
             onDismissRequest = cancel,
             title = { Text(stringResource(R.string.group_move_title, selectedCount)) },
             text = {
@@ -238,6 +238,7 @@ private fun ShelfGroupNameDialog(
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
+        modifier = Modifier.contentArrival(),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(when {
             original != null -> R.string.group_rename

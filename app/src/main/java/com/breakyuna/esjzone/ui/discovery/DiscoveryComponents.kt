@@ -1,5 +1,18 @@
 package com.breakyuna.esjzone.ui.discovery
 
+import com.breakyuna.esjzone.ui.designsystem.AppAnimatedTitle
+import com.breakyuna.esjzone.ui.designsystem.AppMenuChevron
+import androidx.compose.ui.semantics.selected
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.graphics.graphicsLayer
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
+import com.breakyuna.esjzone.ui.product.EmptyState
 import com.breakyuna.esjzone.ui.designsystem.wideContentWidth
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -7,7 +20,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +29,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -31,7 +42,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AddCircle
@@ -163,6 +173,12 @@ fun DiscoverySearchTopBar(
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    val reduced = LocalReduceMotion.current
+    val angle = animateFloatAsState(
+        if (tagRowExpanded) 45f else 0f,
+        animationSpec = if (reduced) snap() else AppMotion.spatialDefault(),
+        label = "ExclusionToggle"
+    )
     val canSearch = remember(query, excluded) {
         buildSearchTagExpression(query, excluded).canSearch
     }
@@ -213,6 +229,7 @@ fun DiscoverySearchTopBar(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.AddCircle,
+                        modifier = Modifier.graphicsLayer { rotationZ = angle.value },
                         contentDescription = stringResource(R.string.search_tag_exclude),
                         tint = if (tagRowExpanded || excluded.isNotBlank()) {
                             MaterialTheme.colorScheme.primary
@@ -224,8 +241,8 @@ fun DiscoverySearchTopBar(
             }
             AnimatedVisibility(
                 visible = tagRowExpanded,
-                enter = expandVertically(AppMotion.standardSpec()) + fadeIn(tween(AppMotion.quick)),
-                exit = shrinkVertically(AppMotion.standardSpec()) + fadeOut(tween(AppMotion.quick))
+                enter = if (reduced) androidx.compose.animation.EnterTransition.None else expandVertically(AppMotion.standardSpec()) + fadeIn(tween(AppMotion.quick)),
+                exit = if (reduced) androidx.compose.animation.ExitTransition.None else shrinkVertically(AppMotion.standardSpec()) + fadeOut(tween(AppMotion.quick))
             ) {
                 Row(
                     modifier = Modifier
@@ -334,7 +351,12 @@ private fun ExclusionSearchField(
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { submit() }),
-        shape = AppShapes.standard
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+        ),
+        shape = AppShapes.pill
     )
 }
 
@@ -367,10 +389,10 @@ fun DiscoveryCategoryNovelCard(
 ) {
     Row(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxWidth().clip(AppShapes.standard).background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
             .semantics { role = Role.Button }
-            .padding(vertical = AppSpacing.md),
+            .padding(AppSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
     ) {
@@ -405,46 +427,39 @@ fun DiscoveryCategoryCard(
     val colors = MaterialTheme.colorScheme
     val adultColors = appAdultColors()
     val accessibilityLabel = stringResource(R.string.categories)
-    val accent = if (isAdult) adultColors.content else when (index % 3) {
+    val accent = if (isAdult) adultColors.container else when (index % 3) {
         0 -> colors.primary
         1 -> colors.tertiary
         else -> colors.secondary
     }
-    val accentContainer = if (isAdult) adultColors.container else accent.copy(alpha = 0.14f)
     Card(
         onClick = onClick,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(148.dp)
-            .semantics {
-                contentDescription = "$accessibilityLabel：$title"
-                role = Role.Button
-            },
-        shape = AppShapes.prominent,
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
-        border = BorderStroke(1.dp, if (isAdult) adultColors.outline else accent.copy(alpha = 0.26f))
+        modifier = modifier.fillMaxWidth().semantics {
+            contentDescription = "$accessibilityLabel：$title"
+            role = Role.Button
+        },
+        shape = AppShapes.standard,
+        colors = CardDefaults.cardColors(containerColor = colors.surface)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(AppSpacing.lg),
-            verticalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier.fillMaxWidth().background(accent.copy(alpha = .07f))
+                .heightIn(min = 116.dp).padding(AppSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
-            Surface(
-                modifier = Modifier.size(44.dp),
-                shape = CircleShape,
-                color = accentContainer
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Category, contentDescription = null, tint = accent)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text((index + 1).toString().padStart(2, '0'),
+                    style = AppTypography.headlineSmall, color = if (isAdult) colors.onSurface else accent)
+                if (isAdult) {
+                    Text(stringResource(R.string.adult_badge), style = AppTypography.labelSmall,
+                        modifier = Modifier.background(accent, AppShapes.compact)
+                            .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
+                        color = adultColors.content)
+                } else {
+                    Icon(Icons.Filled.ArrowForward, null, modifier = Modifier.size(18.dp), tint = accent)
                 }
             }
-            Text(
-                text = title,
-                style = AppTypography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(title, style = AppTypography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -465,49 +480,47 @@ fun DiscoveryFilterMenu(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (compact) Modifier.heightIn(min = 36.dp) else Modifier)
+                .then(if (compact) Modifier.heightIn(min = 48.dp) else Modifier)
                 .clickable { expanded = true }
                 .semantics {
                     contentDescription = "$label：${selected.label}"
                     role = Role.Button
                 },
             shape = AppShapes.compact,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest
+            color = MaterialTheme.colorScheme.surface
         ) {
-            if (compact) {
-                Row(
-                    modifier = Modifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            Row(
+                Modifier.padding(
+                    horizontal = if (compact) AppSpacing.sm else AppSpacing.md,
+                    vertical = if (compact) AppSpacing.xs else AppSpacing.sm
+                ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                        label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = if (compact) MaterialTheme.typography.labelSmall else AppTypography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
+                    AppAnimatedTitle(
                         selected.label,
-                        style = AppTypography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        style = if (compact) AppTypography.labelMedium else AppTypography.labelLarge
                     )
                 }
-            } else {
-                Column(modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm)) {
-                    Text(label, style = AppTypography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(selected.label, style = AppTypography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                AppMenuChevron(expanded)
             }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
+                val current = option.value == selected.value
                 DropdownMenuItem(
-                    text = { Text(option.label) },
+                    text = { Text(option.label, color = if (current) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface) },
+                    modifier = Modifier.semantics { this.selected = current },
+                    trailingIcon = { if (current) Icon(Icons.Filled.Check, null) },
                     onClick = {
                         expanded = false
-                        onSelected(option.value)
+                        if (!current) onSelected(option.value)
                     }
                 )
             }
@@ -572,7 +585,11 @@ fun DiscoverySearchField(
                     Icon(
                         imageVector = Icons.Filled.Search,
                         contentDescription = stringResource(R.string.search_action),
-                        tint = if (value.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                        modifier = Modifier.size(38.dp)
+                            .background(if (searchEnabled) MaterialTheme.colorScheme.primary else Color.Transparent, AppShapes.pill)
+                            .padding(AppSpacing.sm),
+                        tint = if (searchEnabled) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .38f)
                     )
                 }
             }
@@ -580,7 +597,12 @@ fun DiscoverySearchField(
         placeholder = { Text(placeholder) },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
-        shape = AppShapes.standard
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+        ),
+        shape = AppShapes.pill
     )
 }
 
@@ -621,18 +643,7 @@ fun DiscoveryEmptyState(
     onAction: (() -> Unit)? = null,
     actionLabel: String = stringResource(R.string.retry)
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(AppSpacing.xxxl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
-    ) {
-        Icon(Icons.Filled.AutoStories, contentDescription = null, modifier = Modifier.size(40.dp))
-        Text(title, style = AppTypography.titleMedium)
-        Text(message, style = AppTypography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (onAction != null) TextButton(onClick = onAction) { Text(actionLabel) }
-    }
+    EmptyState(title, message, modifier, actionLabel, onAction)
 }
 
 @Composable

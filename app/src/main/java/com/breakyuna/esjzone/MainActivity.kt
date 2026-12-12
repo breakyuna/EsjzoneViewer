@@ -1,5 +1,6 @@
 package com.breakyuna.esjzone
 
+import com.breakyuna.esjzone.ui.screen.SessionLoadingContent
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.Configuration
@@ -13,34 +14,15 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import com.breakyuna.esjzone.ui.designsystem.GlobalText as Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
-import com.breakyuna.esjzone.ui.designsystem.globalStringResource as stringResource
-import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +33,6 @@ import com.breakyuna.esjzone.ui.app.App
 import com.breakyuna.esjzone.app.PresentationAccess
 import com.breakyuna.esjzone.ui.designsystem.AppTheme
 import com.breakyuna.esjzone.ui.designsystem.LocalGlobalScript
-import com.breakyuna.esjzone.ui.designsystem.AppTypography
 import com.breakyuna.esjzone.util.AppLogger
 import com.breakyuna.esjzone.util.CrashHandler
 import com.breakyuna.esjzone.update.ReleaseUpdateChecker
@@ -202,33 +183,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun StartupContent(state: StartupState, retry: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        androidx.compose.foundation.Image(
-            painter = painterResource(R.drawable.esjzone_icon_round),
-            contentDescription = stringResource(R.string.app_name),
-            modifier = Modifier
-                .padding(bottom = 18.dp)
-                .size(72.dp)
-                .clip(CircleShape)
-        )
-        Text(stringResource(R.string.app_name), style = AppTypography.displayMedium)
-        if (state is StartupState.Starting) {
-            Spacer(Modifier.height(16.dp))
-            CircularProgressIndicator(strokeWidth = 2.5.dp)
-        }
-        if (state is StartupState.Failed) {
-            Text(
-                stringResource(R.string.startup_failed),
-                style = AppTypography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp)
-            )
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = retry) { Text(stringResource(R.string.retry)) }
-        }
-    }
+    SessionLoadingContent(
+        animateLogo = true,
+        onRetry = if (state is StartupState.Failed) retry else null
+    )
 }

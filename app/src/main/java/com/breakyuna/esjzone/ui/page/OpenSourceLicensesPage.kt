@@ -2,6 +2,13 @@
 
 package com.breakyuna.esjzone.ui.page
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
+import com.breakyuna.esjzone.ui.designsystem.AppMotion
 import com.breakyuna.esjzone.ui.navigation.AppNavigator
 import android.content.Context
 import androidx.compose.foundation.clickable
@@ -67,7 +74,7 @@ object OpenSourceLicensesPage : AppDestination {
         val licenses by model.state.collectAsStateWithLifecycle()
         var expandedPath by rememberSaveable { mutableStateOf<String?>(null) }
         Scaffold(topBar = {
-            TopAppBar(title = { Text(stringResource(R.string.open_source_licenses), style = AppTypography.titleMedium) },
+            TopAppBar(title = { Text(stringResource(R.string.open_source_licenses), style = AppTypography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background), navigationIcon = {
                 IconButton(onClick = { navigator.pop() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.reading_stats_back))
@@ -90,13 +97,20 @@ object OpenSourceLicensesPage : AppDestination {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
                             ) {
-                                Text(license.title, style = AppTypography.bodyMedium, modifier = Modifier.weight(1f))
+                                Text(license.title, style = AppTypography.titleSmall, modifier = Modifier.weight(1f))
                                 Icon(if (expandedPath == license.path) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                     contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            if (expandedPath == license.path) SelectionContainer {
-                                Text(license.text, style = AppTypography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = AppSpacing.lg, end = AppSpacing.lg, bottom = AppSpacing.lg))
+                            val reduced = LocalReduceMotion.current
+                            AnimatedVisibility(
+                                visible = expandedPath == license.path,
+                                enter = if (reduced) EnterTransition.None else expandVertically(AppMotion.standardSpec()),
+                                exit = if (reduced) ExitTransition.None else shrinkVertically(AppMotion.standardSpec())
+                            ) {
+                                SelectionContainer {
+                                    Text(license.text, style = AppTypography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(start = AppSpacing.lg, end = AppSpacing.lg, bottom = AppSpacing.lg))
+                                }
                             }
                         }
                     }

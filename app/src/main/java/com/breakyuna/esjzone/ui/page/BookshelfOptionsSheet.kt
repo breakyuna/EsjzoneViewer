@@ -2,6 +2,8 @@
 
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
+import com.breakyuna.esjzone.ui.designsystem.AppPageTabs
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
@@ -51,9 +53,16 @@ internal fun BookshelfOptionsSheet(
         sheetMaxWidth = 480.dp,
         shape = RoundedCornerShape(24.dp),
     ) {
-        PrimaryTabRow(selectedTabIndex = pager.currentPage) {
-            listOf(R.string.shelf_options_filter, R.string.bookshelf_sort, R.string.shelf_options_display).forEachIndexed { index, title ->
-                Tab(selected = pager.currentPage == index, onClick = { scope.launch { pager.animateScrollToPage(index) } }, text = { Text(stringResource(title)) })
+        val reduced = LocalReduceMotion.current
+        AppPageTabs(
+            labels = listOf(R.string.shelf_options_filter, R.string.bookshelf_sort, R.string.shelf_options_display)
+                .map { stringResource(it) },
+            selected = pager.currentPage,
+            modifier = Modifier.padding(horizontal = AppSpacing.md),
+            position = { pager.currentPage + pager.currentPageOffsetFraction }
+        ) { index ->
+            scope.launch {
+                if (reduced) pager.scrollToPage(index) else pager.animateScrollToPage(index)
             }
         }
         HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { page ->

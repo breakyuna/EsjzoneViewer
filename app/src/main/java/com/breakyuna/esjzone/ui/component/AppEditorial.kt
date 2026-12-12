@@ -1,5 +1,7 @@
 package com.breakyuna.esjzone.ui.component
 
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -299,7 +301,7 @@ fun AppSectionHeader(
 private val SectionDescriptor = Regex("[（(][^（）()]*[）)]")
 
 /**
- * Compact in-content section title: a short primary accent bar, a bold title whose
+ * Compact in-content section title: a bookmark, a bold title whose
  * parenthetical descriptors are subordinate, and an optional primary "more" action.
  * Callers own horizontal padding.
  */
@@ -332,18 +334,14 @@ fun AppSectionTitle(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp),
+            .heightIn(min = 48.dp).semantics { heading() },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .width(4.dp)
-                .height(18.dp)
-                .background(MaterialTheme.colorScheme.primary, AppShapes.pill)
-        )
+        Icon(Icons.Filled.Bookmark, null, tint = MaterialTheme.colorScheme.tertiary,
+            modifier = Modifier.size(20.dp))
         Text(
             text = annotated,
-            style = AppTypography.titleMedium,
+            style = AppTypography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

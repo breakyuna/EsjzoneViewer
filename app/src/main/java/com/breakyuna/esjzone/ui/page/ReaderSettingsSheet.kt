@@ -1,5 +1,9 @@
 package com.breakyuna.esjzone.ui.page
 
+import com.breakyuna.esjzone.ui.designsystem.AppDialog
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import com.breakyuna.esjzone.ui.designsystem.AppPageTabs
 import com.breakyuna.esjzone.ui.reader.ReaderChromeMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -18,8 +22,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Remove
@@ -43,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import com.breakyuna.esjzone.R
 import com.breakyuna.esjzone.ui.designsystem.AppShapes
 import com.breakyuna.esjzone.ui.designsystem.AppSpacing
-import com.breakyuna.esjzone.ui.designsystem.AppTouchTarget
 import com.breakyuna.esjzone.ui.designsystem.GlobalText as Text
 import com.breakyuna.esjzone.ui.reader.*
 import kotlinx.coroutines.launch
@@ -82,27 +83,31 @@ internal fun ReaderSettingsSheet(
         enter = ReaderChromeMotion.bottomEnter,
         exit = ReaderChromeMotion.bottomExit
     ) {
-        Surface(
+        ReaderSheetSurface(
+            visible = visible,
+            onDismiss = onDismiss,
             modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
-                .height((LocalConfiguration.current.screenHeightDp * 0.5f).dp),
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 0.dp
-        ) {
+                .height((LocalConfiguration.current.screenHeightDp * 0.5f).dp)
+        ) { header ->
             Column {
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+                    header.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(stringResource(R.string.reader_settings), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     TextButton(onClick = { confirmReset = true }) { Text(stringResource(R.string.reader_reset)) }
                     IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, stringResource(R.string.close)) }
                 }
-                TabRow(selectedTabIndex = tabPager.currentPage) {
-                    listOf(R.string.reader_tab_appearance, R.string.reader_tab_controls, R.string.reader_tab_toolbar).forEachIndexed { index, label ->
-                        Tab(selected = tabPager.currentPage == index,
-                            onClick = { scope.launch { tabPager.animateScrollToPage(index) } },
-                            text = { Text(stringResource(label)) })
+                val reduced = LocalReduceMotion.current
+                AppPageTabs(
+                    labels = listOf(R.string.reader_tab_appearance, R.string.reader_tab_controls, R.string.reader_tab_toolbar)
+                        .map { stringResource(it) },
+                    selected = tabPager.currentPage,
+                    modifier = Modifier.padding(horizontal = AppSpacing.lg),
+                    position = { tabPager.currentPage + tabPager.currentPageOffsetFraction }
+                ) { index ->
+                    scope.launch {
+                        if (reduced) tabPager.scrollToPage(index) else tabPager.animateScrollToPage(index)
                     }
                 }
                 HorizontalPager(state = tabPager, modifier = Modifier.weight(1f)) { tab ->
@@ -269,18 +274,17 @@ internal fun ReaderSettingsSheet(
         )
     }
 
-    if (confirmReset) AlertDialog(
+    AppDialog(
+        visible = confirmReset,
         onDismissRequest = { confirmReset = false },
-        title = { Text(stringResource(R.string.reader_reset)) },
-        text = { Text(stringResource(R.string.reader_reset_confirmation)) },
-        confirmButton = {
-            TextButton(onClick = {
-                commit(ReaderSettings())
-                confirmReset = false
-            }) { Text(stringResource(R.string.reader_reset)) }
-        },
-        dismissButton = {
-            TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.cancel)) }
+        title = stringResource(R.string.reader_reset),
+        message = stringResource(R.string.reader_reset_confirmation),
+        confirmLabel = stringResource(R.string.reader_reset),
+        dismissLabel = stringResource(R.string.cancel),
+        destructive = true,
+        onConfirm = {
+            commit(ReaderSettings())
+            confirmReset = false
         }
     )
 }
@@ -311,8 +315,8 @@ private fun ReaderAppearanceChip(
         border = null,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
         )
     )
 }
@@ -334,26 +338,29 @@ private fun ReaderBackgroundSwatch(
         if (fill == Color.Black) Color.White else Color.Black
     } else background.contentColor()
     Box(
-        modifier = Modifier.size(AppTouchTarget.minimum)
-            .clip(CircleShape)
+        modifier = Modifier.size(width = 60.dp, height = 72.dp)
+            .clip(AppShapes.cover)
             .combinedClickable(enabled = enabled, role = Role.RadioButton, onClick = onClick, onLongClick = onLongClick)
             .semantics { this.selected = selected }
             .then(if (isSystem) Modifier else Modifier.semantics { contentDescription = label }),
         contentAlignment = Alignment.Center
     ) {
         if (selected) {
-            Box(Modifier.size(46.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape))
+            Box(Modifier.size(58.dp, 70.dp).border(2.dp, MaterialTheme.colorScheme.primary, AppShapes.cover))
         }
         Box(
-            modifier = Modifier.size(40.dp)
-                .background(fill, CircleShape)
-                .border(2.dp, foreground, CircleShape),
+            modifier = Modifier.size(50.dp, 62.dp)
+                .background(fill, AppShapes.cover)
+                .border(1.dp, foreground.copy(alpha = .25f), AppShapes.cover),
             contentAlignment = Alignment.Center
         ) {
             if (isSystem) {
                 Text(label, color = foreground, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             } else if (background == ReaderBackground.CUSTOM_IMAGE) {
                 Icon(Icons.Outlined.Image, contentDescription = null, tint = foreground, modifier = Modifier.size(20.dp))
+            } else {
+                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = foreground,
+                    modifier = Modifier.size(22.dp))
             }
         }
     }

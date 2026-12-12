@@ -15,7 +15,7 @@ import com.breakyuna.esjzone.ui.designsystem.AppMotion
 import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
 import com.breakyuna.esjzone.ui.designsystem.AppStateContent
 import com.breakyuna.esjzone.ui.designsystem.AppPagedContent
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.breakyuna.esjzone.ui.designsystem.AppRefreshBox
 import androidx.lifecycle.viewModelScope
 import com.breakyuna.esjzone.app.PresentationAccess
 import com.breakyuna.esjzone.app.cacheUserProfile
@@ -406,7 +406,7 @@ internal fun CommentListPage(
             onBack = { if (onBack != null) onBack() else navigator.pop() },
             titleIndicator = titleIndicator
         )
-        PullToRefreshBox(
+        AppRefreshBox(
             isRefreshing = refreshing || state is CommunityState.Loading,
             onRefresh = { (onRefresh ?: { model.load(forceRefresh = true) })() },
             modifier = Modifier.weight(1f).fillMaxWidth()
@@ -801,7 +801,7 @@ private fun CommentComposer(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(32.dp)
+                            .heightIn(min = AppTouchTarget.minimum)
                             .padding(start = AppSpacing.sm, end = AppSpacing.xxs),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -866,8 +866,8 @@ private fun CommentComposer(
                                     min = AppTouchTarget.minimum,
                                     max = AppTouchTarget.minimum
                                 )
-                                .clip(AppShapes.standard)
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .clip(AppShapes.pill)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .padding(horizontal = AppSpacing.md),
                             contentAlignment = Alignment.CenterStart
                         ) {
@@ -1035,7 +1035,7 @@ private fun CommentCard(
             .padding(vertical = AppSpacing.xs),
         shape = AppShapes.standard,
         color = appStateColors().containerRaised,
-        shadowElevation = AppElevation.raised
+        shadowElevation = AppElevation.flat
     ) {
         Column(
             modifier = Modifier.padding(AppSpacing.lg)
@@ -1052,8 +1052,8 @@ private fun CommentCard(
                             ?.trim()
                             ?.takeIf { it.isNotBlank() }
                             ?: stringResource(id = R.string.anonymous_user),
-                        style = AppTypography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = AppTypography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
@@ -1151,10 +1151,6 @@ private fun CommentCard(
             }
 
             if (onReply != null) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(top = AppSpacing.md),
-                    color = MaterialTheme.colorScheme.outlineVariant
-                )
                 TextButton(
                     modifier = Modifier
                         .align(Alignment.End)

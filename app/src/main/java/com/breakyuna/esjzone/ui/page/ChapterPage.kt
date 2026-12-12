@@ -1,6 +1,13 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package com.breakyuna.esjzone.ui.page
+import com.breakyuna.esjzone.ui.designsystem.contentArrival
+import com.breakyuna.esjzone.ui.reader.readerFadeAlpha
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.translate
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.animateDpAsState
@@ -424,6 +431,7 @@ class ChapterPage(
         if (entryAnimationFinished && pendingWenkuVerification != null &&
             pendingWenkuVerification.url != dismissedWenkuPrompt && wenkuVerificationChapter == null) {
             AlertDialog(
+                modifier = Modifier.contentArrival(),
                 onDismissRequest = { dismissedWenkuPrompt = pendingWenkuVerification.url },
                 title = { Text(stringResource(R.string.wenku_verification_title)) },
                 text = { Text(stringResource(
@@ -2522,6 +2530,7 @@ class ChapterPage(
                     }
                     } else {
                         val coverAnimation = readerSettings.pageAnimation == ReaderPageAnimation.COVER
+                        val fadeAnimation = readerSettings.pageAnimation == ReaderPageAnimation.FADE
                         val fullPageBackground = coverAnimation || customBackground
                         HorizontalPager(
                             state = horizontalPagerState,
@@ -2561,7 +2570,7 @@ class ChapterPage(
                                     background = imageBackdrop.bitmap.takeIf { customBackground },
                                     settings = imageBackground,
                                     modifier = Modifier.fillMaxSize()
-                                        .zIndex(if (coverAnimation) pageIndex.toFloat() else 0f)
+                                        .zIndex(if (coverAnimation || fadeAnimation) pageIndex.toFloat() else 0f)
                                         .graphicsLayer {
                                             val offset = horizontalPagerState.currentPage - pageIndex + horizontalPagerState.currentPageOffsetFraction
                                             val span = horizontalPagerState.layoutInfo.let { it.pageSize + it.pageSpacing }.toFloat()
@@ -2569,27 +2578,34 @@ class ChapterPage(
                                             alpha = 1f
                                             when (readerSettings.pageAnimation) {
                                                 ReaderPageAnimation.FADE -> {
-                                                    translationX = offset * span
-                                                    alpha = (1f - 2f * kotlin.math.abs(offset)).coerceIn(0f, 1f)
+                                                    translationX = if (offset > -1f && offset < 1f) offset * span else 0f
+                                                    alpha = readerFadeAlpha(offset)
                                                 }
                                                 ReaderPageAnimation.COVER -> translationX = offset.coerceAtLeast(0f) * span
                                                 else -> Unit
                                             }
                                         }
                                         .readerBackdrop(readerBackgroundColor, backgroundPainter, imageBackground)
-                                        .drawWithContent {
-                                            drawContent()
-                                            if (coverAnimation && !reducedMotion) {
-                                                val offset = horizontalPagerState.currentPage - pageIndex + horizontalPagerState.currentPageOffsetFraction
-                                                val distance = kotlin.math.abs(offset).coerceIn(0f, 1f)
-                                                val strength = 4f * distance * (1f - distance)
-                                                if (offset > 0f) drawRect(Color.Black.copy(alpha = 0.05f * strength))
-                                                else if (offset < 0f) drawRect(
-                                                    Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.25f * strength), Color.Transparent),
-                                                        endX = 16.dp.toPx())
-                                                )
+                                        .then(if (coverAnimation && !reducedMotion) Modifier.drawWithCache {
+                                            val edge = 26.dp.toPx()
+                                            val shadow = Brush.horizontalGradient(
+                                                0f to Color.Transparent, .7f to Color.Black.copy(alpha = .09f),
+                                                1f to Color.Black.copy(alpha = .32f), endX = edge
+                                            )
+                                            onDrawWithContent {
+                                                drawContent()
+                                                val offset = horizontalPagerState.currentPage - pageIndex +
+                                                    horizontalPagerState.currentPageOffsetFraction
+                                                if (offset > 0f && offset < 1f) {
+                                                    val strength = 4f * offset * (1f - offset)
+                                                    drawRect(Color.Black, alpha = .06f * strength)
+                                                    translate(left = size.width * (1f - offset) - edge) {
+                                                        drawRect(shadow, size = androidx.compose.ui.geometry.Size(edge, size.height),
+                                                            alpha = strength)
+                                                    }
+                                                }
                                             }
-                                        }
+                                        } else Modifier)
                                 ) {
                                     Box(Modifier.fillMaxSize().padding(
                                             start = if (fullPageBackground) readerSettings.horizontalPaddingDp.dp else 0.dp,
@@ -2804,8 +2820,8 @@ class ChapterPage(
                     .zIndex(2f)
             ) {
                 val toolbarCorner by animateDpAsState(
-                    if (showReaderSettings || showBrightness) 0.dp else 28.dp,
-                    animationSpec = AppMotion.effectsDefault(), label = "ReaderToolbarCorner"
+                    if (showReaderSettings || showBrightness) 0.dp else 32.dp,
+                    animationSpec = if (LocalReduceMotion.current) snap() else AppMotion.effectsDefault(), label = "ReaderToolbarCorner"
                 )
                 Surface(
                     modifier = Modifier
@@ -2894,7 +2910,9 @@ class ChapterPage(
                             }
 
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = AppSpacing.xs),
+                                modifier = Modifier.fillMaxWidth().padding(bottom = AppSpacing.sm)
+                                    .background(MaterialTheme.colorScheme.onBackground, AppShapes.pill)
+                                    .padding(vertical = AppSpacing.xs),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 readerSettings.toolbarTools.distinct().take(ReaderTool.MAX_VISIBLE).forEach { tool ->
@@ -3291,7 +3309,7 @@ private fun ReaderProgressLens(
         modifier = Modifier
             .width(280.dp)
             .height(56.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = AppShapes.pill,
         color = MaterialTheme.colorScheme.inverseSurface,
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
         shadowElevation = 6.dp
@@ -3379,7 +3397,8 @@ internal fun ReaderProgressRail(
     onDragCancelled: () -> Unit
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
-    val inactiveColor = MaterialTheme.colorScheme.surfaceVariant
+    val inactiveColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val thumbCenter = MaterialTheme.colorScheme.surface
     val disabledColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
@@ -3475,7 +3494,7 @@ internal fun ReaderProgressRail(
                 color = trackColor,
                 start = Offset(startX, centerY),
                 end = Offset(endX, centerY),
-                strokeWidth = 6.dp.toPx(),
+                strokeWidth = 4.dp.toPx(),
                 cap = StrokeCap.Round
             )
             drawLine(
@@ -3487,7 +3506,12 @@ internal fun ReaderProgressRail(
             )
             drawCircle(
                 color = progressColor,
-                radius = 9.dp.toPx(),
+                radius = 10.dp.toPx(),
+                center = Offset(thumbX, centerY)
+            )
+            drawCircle(
+                color = thumbCenter,
+                radius = 5.dp.toPx(),
                 center = Offset(thumbX, centerY)
             )
         }
@@ -3573,11 +3597,19 @@ private fun ReaderToolButton(
     selected: Boolean = false,
     onClick: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val fill by animateColorAsState(
+        if (selected) colors.primaryContainer else Color.Transparent,
+        animationSpec = if (LocalReduceMotion.current) snap() else AppMotion.effectsDefault(),
+        label = "ReaderToolFill"
+    )
     FilledTonalIconButton(
         modifier = Modifier.semantics { this.selected = selected },
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
+            containerColor = fill,
+            contentColor = if (selected) colors.onPrimaryContainer else colors.background,
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = colors.background.copy(alpha = .38f)
         ),
         enabled = enabled,
         onClick = onClick

@@ -56,7 +56,7 @@ fun AppCoverBackdrop(
                     modifier = Modifier
                         .matchParentSize()
                         .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f }
-                        .then(if (BlurSupported) Modifier.blur(28.dp) else Modifier)
+                        .then(if (BlurSupported) Modifier.blur(12.dp) else Modifier)
                 )
             }
             Box(
@@ -64,8 +64,9 @@ fun AppCoverBackdrop(
                     .matchParentSize()
                     .background(
                         Brush.horizontalGradient(
-                            if (BlurSupported) listOf(scrim.copy(alpha = 0.10f), scrim.copy(alpha = 0.40f))
-                            else listOf(scrim.copy(alpha = 0.5f), scrim.copy(alpha = 0.72f))
+                            0f to scrim.copy(alpha = .82f),
+                            .52f to scrim.copy(alpha = if (BlurSupported) .65f else .75f),
+                            1f to scrim.copy(alpha = .22f)
                         )
                     )
             )

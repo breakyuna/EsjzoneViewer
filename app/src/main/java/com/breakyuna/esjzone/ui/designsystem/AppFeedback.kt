@@ -1,5 +1,12 @@
 package com.breakyuna.esjzone.ui.designsystem
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -77,14 +84,17 @@ fun AppFeedback(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .padding(AppSpacing.lg)
+            .background(MaterialTheme.colorScheme.surface, AppShapes.prominent)
             .padding(AppSpacing.xl)
             .semantics { liveRegion = LiveRegionMode.Polite },
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.md, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(title, style = AppTypography.titleMedium, color = appStateColors().content)
         Text(message, style = AppTypography.bodyMedium, color = appStateColors().contentMuted)
         if (actionLabel != null && onAction != null) {
-            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                 Button(onClick = onAction) { Text(actionLabel) }
             }
         }
@@ -190,8 +200,8 @@ private fun AppStateMessage(
         verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
     ) {
         Surface(
-            modifier = Modifier.size(56.dp),
-            shape = CircleShape,
+            modifier = Modifier.size(72.dp),
+            shape = AppShapes.prominent,
             color = accent.copy(alpha = 0.12f)
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -228,16 +238,70 @@ fun AppDialog(
     confirmLabel: String,
     onConfirm: () -> Unit,
     dismissLabel: String? = null,
-    onDismiss: (() -> Unit)? = null
+    onDismiss: (() -> Unit)? = null,
+    destructive: Boolean = false,
+    busy: Boolean = false,
+    confirmEnabled: Boolean = true,
+    error: String? = null
 ) {
-    if (!visible) return
+    val reduced = LocalReduceMotion.current
+    var mounted by remember { mutableStateOf(false) }
+    if (!visible && !mounted) return
+    val feedback = LocalHapticFeedback.current
+    val reveal = remember { Animatable(if (reduced) 1f else 0f) }
+    // The caller may clear the selection as soon as the operation completes.
+    var lastTitle by remember { mutableStateOf(title) }
+    var lastMessage by remember { mutableStateOf(message) }
+    var lastLabel by remember { mutableStateOf(confirmLabel) }
+    if (visible) SideEffect {
+        mounted = true
+        lastTitle = title
+        lastMessage = message
+        lastLabel = confirmLabel
+    }
+    LaunchedEffect(visible, reduced) {
+        val target = if (visible) 1f else 0f
+        if (reduced) reveal.snapTo(target)
+        else reveal.animateTo(target, tween(if (visible) AppMotion.standard else AppMotion.quick))
+        if (!visible) mounted = false
+    }
+    val active = visible && !busy
     AlertDialog(
-        onDismissRequest = onDismissRequest,
-        title = { Text(title) },
-        text = { Text(message) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },
-        dismissButton = if (dismissLabel != null && onDismiss != null) {
-            { TextButton(onClick = onDismiss) { Text(dismissLabel) } }
+        modifier = Modifier.graphicsLayer {
+            alpha = reveal.value
+            scaleX = .94f + .06f * reveal.value
+            scaleY = scaleX
+            translationY = (1f - reveal.value) * 14.dp.toPx()
+        },
+        onDismissRequest = { if (active) onDismissRequest() },
+        title = { Text(if (visible) title else lastTitle, style = AppTypography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                Text(if (visible) message else lastMessage)
+                if (error != null) Text(
+                    error, color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = active && confirmEnabled,
+                colors = if (destructive) ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ) else ButtonDefaults.buttonColors(),
+                onClick = {
+                    feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onConfirm()
+                }
+            ) {
+                if (busy && visible) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Text(if (visible) confirmLabel else lastLabel)
+            }
+        },
+        dismissButton = if (dismissLabel != null) {
+            { TextButton(enabled = active, onClick = onDismiss ?: onDismissRequest) { Text(dismissLabel) } }
         } else null
     )
 }
@@ -276,16 +340,17 @@ fun AppSideSheet(
     shadowElevation: Dp = 8.dp,
     content: @Composable () -> Unit
 ) {
+    val reduced = LocalReduceMotion.current
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(AppMotion.standardSpec()),
-        exit = fadeOut(AppMotion.standardSpec()),
+        enter = if (reduced) EnterTransition.None else fadeIn(AppMotion.standardSpec()),
+        exit = if (reduced) ExitTransition.None else fadeOut(AppMotion.standardSpec()),
         modifier = modifier
             .fillMaxSize()
             .zIndex(10f)
     ) {
         BackHandler(enabled = visible, onBack = onDismissRequest)
-        Box(modifier = Modifier.fillMaxSize()) {
+        MotionContent(active = visible) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -302,11 +367,11 @@ fun AppSideSheet(
                     .fillMaxWidth(0.82f)
                     .widthIn(min = 280.dp, max = 340.dp)
                     .animateEnterExit(
-                        enter = slideInHorizontally(
+                        enter = if (reduced) EnterTransition.None else slideInHorizontally(
                             animationSpec = AppMotion.expressiveSpec(),
                             initialOffsetX = { fullWidth -> if (edge == AppSideSheetEdge.START) -fullWidth else fullWidth }
                         ),
-                        exit = slideOutHorizontally(
+                        exit = if (reduced) ExitTransition.None else slideOutHorizontally(
                             animationSpec = AppMotion.exitSpec(),
                             targetOffsetX = { fullWidth -> if (edge == AppSideSheetEdge.START) -fullWidth else fullWidth }
                         )

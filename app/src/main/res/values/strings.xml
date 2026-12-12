@@ -247,6 +247,8 @@
     <string name="download_delete_title">确认删除 %1$d 本作品的下载内容？</string>
     <string name="download_delete_confirm">这会删除本机保存的章节和图片，但不会影响书架、阅读历史或书签。</string>
     <string name="download_delete_confirm_action">删除下载</string>
+    <string name="download_delete_done">已删除下载内容</string>
+    <string name="download_delete_failed">部分下载内容未能删除，请重试。</string>
     <string name="download_settings">下载设置</string>
     <string name="download_auto_save">自动保存已加载章节</string>
     <string name="settings_download_section">下载</string>

@@ -2,13 +2,23 @@
 
 package com.breakyuna.esjzone.ui.tab
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.material3.CircularProgressIndicator
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
+import com.breakyuna.esjzone.ui.designsystem.InkBookMark
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material3.Icon
 import com.breakyuna.esjzone.ui.designsystem.wideContentWidth
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,7 +35,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import com.breakyuna.esjzone.ui.designsystem.GlobalText as Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.breakyuna.esjzone.ui.designsystem.AppRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -267,15 +277,23 @@ object HomeTab : AppTab {
         var isLoadingFromPull by remember { mutableStateOf(false) }
         var pullLoadingHeightPx by remember { mutableFloatStateOf(0f) }
         var lastAutoLoadSize by remember { mutableStateOf(-1) }
-        val refreshHome = {
+        val feedback = LocalHapticFeedback.current
+        val reduced = LocalReduceMotion.current
+        val refreshHome = refresh@{
+            if (refreshing || state is HomeTabModel.State.Loading) return@refresh
             isLoadingFromPull = false
             pullUpOffsetPx = 0f
             pullLoadingHeightPx = 0f
             model.reload()
         }
         HomeReselectionEffect(LocalHomeReselectRequest.current, listState, refreshHome)
-        val isPullingUp by remember {
-            derivedStateOf { !randomState.isActivated && !isLoadingFromPull && pullUpOffsetPx > 0f }
+        val canPullUp = state is HomeTabModel.State.Result && !refreshing &&
+            !randomState.isActivated && !isLoadingFromPull
+        val isPullingUp by remember(canPullUp) {
+            derivedStateOf { canPullUp && pullUpOffsetPx > 0f }
+        }
+        val releaseToLoad by remember(thresholdPx) {
+            derivedStateOf { pullUpOffsetPx >= thresholdPx }
         }
 
         LaunchedEffect(randomState.isActivated, randomState.isLoading, isLoadingFromPull) {
@@ -321,12 +339,16 @@ object HomeTab : AppTab {
             }
         }
 
-        LaunchedEffect(listState.isScrollInProgress, isLoadingFromPull) {
+        LaunchedEffect(listState.isScrollInProgress, isLoadingFromPull, reduced) {
             if (!listState.isScrollInProgress && !isLoadingFromPull && pullUpOffsetPx > 0f) {
+                if (reduced) {
+                    pullUpOffsetPx = 0f
+                    return@LaunchedEffect
+                }
                 Animatable(pullUpOffsetPx).animateTo(
                     targetValue = 0f,
                     animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        dampingRatio = Spring.DampingRatioNoBouncy,
                         stiffness = Spring.StiffnessLow
                     )
                 ) {
@@ -357,7 +379,7 @@ object HomeTab : AppTab {
             }
         }
 
-        val bottomSwipeConnection = remember(randomState.isActivated, isLoadingFromPull, adult, thresholdPx, maxPullPx) {
+        val bottomSwipeConnection = remember(canPullUp, adult, thresholdPx, maxPullPx, feedback) {
             object : NestedScrollConnection {
                 // A reversible rubber-band curve: responsive at first, then progressively
                 // firmer without hitting a hard stop. 40 dp still takes about 53 dp of drag.
@@ -366,13 +388,20 @@ object HomeTab : AppTab {
                     return offset * maxPullPx / (1.125f * (maxPullPx - offset))
                 }
 
+                private var thresholdSignaled = false
+
                 private fun updatePull(drag: Float) {
+                    if (pullUpOffsetPx == 0f) thresholdSignaled = false
                     val resistedDrag = drag * 1.125f
                     pullUpOffsetPx = maxPullPx * resistedDrag / (maxPullPx + resistedDrag)
+                    if (!thresholdSignaled && pullUpOffsetPx >= thresholdPx) {
+                        thresholdSignaled = true
+                        feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                 }
 
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                    if (!randomState.isActivated && !isLoadingFromPull && pullUpOffsetPx > 0f && available.y > 0f) {
+                    if (!isLoadingFromPull && pullUpOffsetPx > 0f && available.y > 0f) {
                         val drag = dragDistance()
                         val consumedY = available.y.coerceAtMost(drag)
                         updatePull(drag - consumedY)
@@ -386,7 +415,7 @@ object HomeTab : AppTab {
                     available: Offset,
                     source: NestedScrollSource
                 ): Offset {
-                    if (!randomState.isActivated && !isLoadingFromPull && source == NestedScrollSource.UserInput && available.y < 0f) {
+                    if (canPullUp && source == NestedScrollSource.UserInput && available.y < 0f) {
                         updatePull(dragDistance() - available.y)
                         return Offset(0f, available.y)
                     }
@@ -394,7 +423,8 @@ object HomeTab : AppTab {
                 }
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
-                    if (!randomState.isActivated && !isLoadingFromPull && pullUpOffsetPx >= thresholdPx) {
+                    thresholdSignaled = false
+                    if (canPullUp && !isLoadingFromPull && pullUpOffsetPx >= thresholdPx) {
                         isLoadingFromPull = true
                         pullLoadingHeightPx = pullUpOffsetPx
                         model.activateRandomRecommendations(adult)
@@ -412,21 +442,31 @@ object HomeTab : AppTab {
                         .fillMaxWidth()
                         .padding(end = AppSpacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                 ) {
+                    InkBookMark(Modifier.size(34.dp))
                     Text(
+                        modifier = Modifier.widthIn(max = 110.dp),
+                        overflow = TextOverflow.Ellipsis,
                         text = stringResource(R.string.home_discover),
-                        style = AppTypography.titleLarge
+                        style = AppTypography.headlineSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
                     )
                     HomeSearchBar(
                         onClick = { navigator.pushIfNotCurrent(SearchTab) },
                         modifier = Modifier.weight(1f)
                     )
+                    IconButton(onClick = { navigator.pushIfNotCurrent(CategoryBrowserPage()) }) {
+                        Icon(Icons.Filled.Category, stringResource(R.string.categories),
+                            tint = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
         ) { padding ->
-            PullToRefreshBox(
-                isRefreshing = (state as? HomeTabModel.State.Result)?.isRefreshing == true,
+            AppRefreshBox(
+                isRefreshing = refreshing,
+                enabled = state !is HomeTabModel.State.Loading,
                 onRefresh = refreshHome,
                 modifier = Modifier
                     .fillMaxSize()
@@ -435,23 +475,28 @@ object HomeTab : AppTab {
                     .clipToBounds()
             ) {
                 if (isPullingUp) {
-                    Box(
+                    Row(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = navPadding.calculateBottomPadding() + AppSpacing.md)
                             .graphicsLayer {
                                 val progress = (pullUpOffsetPx / thresholdPx).coerceIn(0f, 1f)
                                 alpha = progress
-                                translationY = (1f - progress) * 16.dp.toPx()
+                                translationY = if (reduced) 0f else (1f - progress) * 16.dp.toPx()
                             },
-                        contentAlignment = Alignment.Center
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                     ) {
+                        CircularProgressIndicator(
+                            progress = { (pullUpOffsetPx / thresholdPx).coerceIn(0f, 1f) },
+                            modifier = Modifier.size(16.dp), strokeWidth = 2.dp
+                        )
                         Text(
-                            text = if (pullUpOffsetPx >= thresholdPx) {
+                            text = if (releaseToLoad) {
                                 stringResource(R.string.home_random_release_to_load)
                             } else pullToLoadLabel,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (pullUpOffsetPx >= thresholdPx) {
+                            color = if (releaseToLoad) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -620,10 +665,11 @@ object HomeTab : AppTab {
 internal fun HomeReselectionEffect(request: Int, listState: LazyListState, onRefresh: () -> Unit) {
     var handledRequest by remember { mutableIntStateOf(request) }
     val currentRefresh by rememberUpdatedState(onRefresh)
+    val reduced = LocalReduceMotion.current
     LaunchedEffect(request, listState) {
         if (request != handledRequest) {
             handledRequest = request
-            listState.animateScrollToItem(0)
+            if (reduced) listState.scrollToItem(0) else listState.animateScrollToItem(0)
             currentRefresh()
         }
     }

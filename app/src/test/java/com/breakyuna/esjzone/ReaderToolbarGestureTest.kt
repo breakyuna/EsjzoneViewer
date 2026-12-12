@@ -3,6 +3,7 @@ package com.breakyuna.esjzone
 import com.breakyuna.esjzone.ui.reader.ReaderDragAxis
 import com.breakyuna.esjzone.ui.reader.ReaderTool
 import com.breakyuna.esjzone.ui.reader.readerDragAxis
+import com.breakyuna.esjzone.ui.reader.readerFadeAlpha
 import com.breakyuna.esjzone.ui.reader.readerSidePanelCanStartAt
 import com.breakyuna.esjzone.ui.reader.readerSidePanelGesturesEnabled
 import com.breakyuna.esjzone.ui.reader.readerSidePanelShouldOpen
@@ -11,6 +12,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderToolbarGestureTest {
+    @Test fun fadeHasOpaqueBackingAndContinuousForegroundInBothDirections() {
+        for (step in 0..100) {
+            val progress = step / 100f
+            val lower = readerFadeAlpha(progress)
+            val upper = readerFadeAlpha(progress - 1f)
+            assertEquals(progress, upper, 0.0001f)
+            assertEquals(1f, upper + lower * (1f - upper), 0.0001f)
+        }
+        assertEquals(0f, readerFadeAlpha(-1.2f), 0f)
+        assertEquals(0f, readerFadeAlpha(1.2f), 0f)
+    }
+
     @Test fun directionLockAndBookmarkGesturesRequireClearDirectionalIntent() {
         assertNull(readerDragAxis(6f, 4f, 8f))
         assertEquals(ReaderDragAxis.HORIZONTAL, readerDragAxis(18f, 4f, 8f))

@@ -32,7 +32,7 @@ class WideLayoutPolicyTest {
         val source = books + books.take(3)
         val compact = prepareHomeSectionRows(source, adult = false)
         val wide = prepareHomeSectionRows(source, adult = false, columns = 6)
-        assertEquals(listOf(4, 4, 4, 4), compact.map { it.size })
+        assertEquals(listOf(3, 3, 3, 3, 3, 1), compact.map { it.size })
         assertEquals(listOf(6, 6, 4), wide.map { it.size })
         assertEquals(compact.flatten(), wide.flatten())
         assertTrue(wide.flatten().none { it.isAdult })

@@ -247,6 +247,8 @@
     <string name="download_delete_title">Delete downloads for %1$d novel(s)?</string>
     <string name="download_delete_confirm">This removes saved chapters and images from this device. Bookshelf, reading history, and bookmarks are not affected.</string>
     <string name="download_delete_confirm_action">Delete downloads</string>
+    <string name="download_delete_done">Downloads removed</string>
+    <string name="download_delete_failed">Some downloads could not be removed. Please try again.</string>
     <string name="download_settings">Download settings</string>
     <string name="download_auto_save">Auto-save loaded chapters</string>
     <string name="settings_download_section">Downloads</string>
