@@ -2,6 +2,7 @@ package com.breakyuna.esjzone
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +13,9 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -24,6 +28,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.breakyuna.esjzone.ui.page.ReaderProgressRail
 import com.breakyuna.esjzone.ui.reader.ReaderShell
 import com.breakyuna.esjzone.ui.reader.ReaderSidePanel
 import com.breakyuna.esjzone.ui.reader.ReaderSidePanels
@@ -225,6 +230,76 @@ class ReaderGestureInstrumentedTest {
             assertEquals(1, pagerState.currentPage)
             assertEquals(0f, pagerState.currentPageOffsetFraction, 0.001f)
             assertEquals(0, taps)
+        }
+    }
+
+    @Test
+    fun progressRailRespondsOnPressAndSurvivesVerticalDriftWithoutOpeningSidePanels() {
+        lateinit var panels: ReaderSidePanelsState
+        var density = 1f
+        val started = mutableListOf<Float>()
+        val dragged = mutableListOf<Float>()
+        var finished = 0
+        var cancelled = 0
+        composeRule.setContent {
+            density = LocalDensity.current.density
+            panels = rememberReaderSidePanelsState()
+            val progress = remember { mutableFloatStateOf(0.2f) }
+            Box(Modifier.size(width = 320.dp, height = 240.dp)) {
+                ReaderSidePanels(
+                    state = panels,
+                    gesturesEnabled = false,
+                    commentsEnabled = true,
+                    onOpening = {},
+                    contents = { Box(Modifier.fillMaxSize()) },
+                    comments = { Box(Modifier.fillMaxSize()) }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .testTag("progress_rail")
+                    ) {
+                        ReaderProgressRail(
+                            progress = progress,
+                            enabled = true,
+                            previousEnabled = true,
+                            nextEnabled = true,
+                            onPrevious = {},
+                            onNext = {},
+                            onDragStart = { value ->
+                                progress.floatValue = value
+                                started.add(value)
+                            },
+                            onDrag = { value ->
+                                progress.floatValue = value
+                                dragged.add(value)
+                            },
+                            onDragFinished = { finished++ },
+                            onDragCancelled = { cancelled++ }
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("progress_rail").performTouchInput {
+            val start = Offset(centerX - 30f * density, centerY)
+            down(start)
+            // Small horizontal nudge well below typical touchSlop should still update immediately.
+            moveTo(start + Offset(3f * density, 0f), delayMillis = 30)
+            // Large vertical drift (> 56dp) must not cancel an active scrub.
+            moveTo(start + Offset(60f * density, -80f * density), delayMillis = 60)
+            up()
+        }
+        composeRule.runOnIdle {
+            assertEquals(1, started.size)
+            assertTrue(dragged.size >= 2)
+            assertTrue(dragged.first() > started.first())
+            assertTrue(dragged.last() > dragged.first())
+            assertEquals(1, finished)
+            assertEquals(0, cancelled)
+            assertEquals(null, panels.panel)
         }
     }
 }

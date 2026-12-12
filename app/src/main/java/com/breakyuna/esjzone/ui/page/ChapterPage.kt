@@ -2101,7 +2101,7 @@ class ChapterPage(
         ) {
         ReaderSidePanels(
             state = sidePanels,
-            gesturesEnabled = !pagedMode && readerInteractionEnabled && pendingScrollAnchor == null &&
+            gesturesEnabled = !pagedMode && !showToolbar && readerInteractionEnabled && pendingScrollAnchor == null &&
                 readerSettings.scrollSideGesturesEnabled,
             commentsEnabled = commentsAvailable,
             onOpening = { panel ->
@@ -3331,7 +3331,7 @@ private fun localReadingHistoryKey(
 }
 
 @Composable
-private fun ReaderProgressRail(
+internal fun ReaderProgressRail(
     progress: State<Float>,
     enabled: Boolean,
     previousEnabled: Boolean,
@@ -3388,11 +3388,10 @@ private fun ReaderProgressRail(
                     }
 
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val touchSlop = viewConfiguration.touchSlop
-                        val startPos = down.position
-                        var isDragging = false
+                        val down = awaitFirstDown(requireUnconsumed = true)
+                        down.consume()
                         var dragFinished = false
+                        currentOnDragStart(progressAt(down.position.x))
 
                         try {
                             while (true) {
@@ -3401,41 +3400,23 @@ private fun ReaderProgressRail(
                                 if (change.isConsumed) {
                                     break
                                 }
-                                val dx = change.position.x - startPos.x
-                                val dy = change.position.y - startPos.y
-                                if (!isDragging) {
-                                    if (kotlin.math.abs(dx) > touchSlop) {
-                                        isDragging = true
-                                        down.consume()
-                                        currentOnDragStart(progressAt(change.position.x))
-                                    }
-                                }
-                                if (isDragging) {
-                                    // If pulled vertically away (e.g. 56dp), abort and cancel
-                                    if (kotlin.math.abs(dy) > 56f * density) {
-                                        break
-                                    }
-                                    if (change.changedToUp()) {
-                                        change.consume()
-                                        dragFinished = true
-                                        break
-                                    }
+                                if (change.changedToUp()) {
                                     change.consume()
                                     currentOnDrag(progressAt(change.position.x))
-                                } else if (change.changedToUp()) {
-                                    change.consume()
-                                    currentOnDragStart(progressAt(change.position.x))
-                                    currentOnDragFinished()
+                                    dragFinished = true
                                     break
                                 }
+                                if (!change.pressed) {
+                                    break
+                                }
+                                change.consume()
+                                currentOnDrag(progressAt(change.position.x))
                             }
                         } finally {
-                            if (isDragging) {
-                                if (dragFinished) {
-                                    currentOnDragFinished()
-                                } else {
-                                    currentOnDragCancelled()
-                                }
+                            if (dragFinished) {
+                                currentOnDragFinished()
+                            } else {
+                                currentOnDragCancelled()
                             }
                         }
                     }
