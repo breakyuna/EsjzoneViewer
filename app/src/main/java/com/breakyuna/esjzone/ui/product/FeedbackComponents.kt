@@ -88,7 +88,7 @@ fun EmptyState(
             AppLottieState(asset = AppLottieAsset.EmptyState, modifier = Modifier.size(64.dp))
         }
         Text(title, style = AppTypography.titleLarge, textAlign = TextAlign.Center)
-        message?.let { Text(it, style = AppTypography.bodyMedium, textAlign = TextAlign.Center,
+        message?.takeIf { it.isNotBlank() }?.let { Text(it, style = AppTypography.bodyMedium, textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (actionLabel != null && onAction != null) Button(onClick = onAction) { Text(actionLabel) }
     }

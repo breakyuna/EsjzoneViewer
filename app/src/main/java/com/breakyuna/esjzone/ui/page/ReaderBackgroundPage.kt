@@ -24,6 +24,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.*
@@ -214,7 +215,10 @@ object ReaderBackgroundPage : AppDestination {
                             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(8.dp).background(bottomShadow))
                         }
                     }
-                    if (state.source != null) Surface(shape = AppShapes.prominent, color = MaterialTheme.colorScheme.surface) {
+                    if (state.source != null) Surface(
+                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                        color = MaterialTheme.colorScheme.surface
+                    ) {
                         Column(Modifier.fillMaxWidth().heightIn(max = 300.dp).accountContentWidth().padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm)) {
                             ReaderImageAppearanceControls(value = state.draft,
                                 enabled = !state.loading && !state.saving, onChange = model::updateAppearance)

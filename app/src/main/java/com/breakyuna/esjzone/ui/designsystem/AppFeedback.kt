@@ -4,7 +4,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.remember
@@ -14,7 +13,6 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -91,8 +89,8 @@ fun AppFeedback(
         verticalArrangement = Arrangement.spacedBy(AppSpacing.md, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(title, style = AppTypography.titleMedium, color = appStateColors().content)
-        Text(message, style = AppTypography.bodyMedium, color = appStateColors().contentMuted)
+        Text(title, style = AppTypography.titleMedium, color = appStateColors().content, textAlign = TextAlign.Center)
+        Text(message, style = AppTypography.bodyMedium, color = appStateColors().contentMuted, textAlign = TextAlign.Center)
         if (actionLabel != null && onAction != null) {
             Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                 Button(onClick = onAction) { Text(actionLabel) }
@@ -229,6 +227,15 @@ private fun AppStateMessage(
 }
 
 /** Standard confirmation dialog used by destructive and account actions. */
+private class DialogSnapshot(
+    var title: String,
+    var message: String,
+    var confirmLabel: String,
+    var dismissLabel: String?,
+    var destructive: Boolean,
+    var error: String?
+)
+
 @Composable
 fun AppDialog(
     visible: Boolean,
@@ -245,27 +252,32 @@ fun AppDialog(
     error: String? = null
 ) {
     val reduced = LocalReduceMotion.current
-    var mounted by remember { mutableStateOf(false) }
-    if (!visible && !mounted) return
+    var keeping by remember { mutableStateOf(false) }
+    if (!visible && (reduced || !keeping)) return
     val feedback = LocalHapticFeedback.current
     val reveal = remember { Animatable(if (reduced) 1f else 0f) }
     // The caller may clear the selection as soon as the operation completes.
-    var lastTitle by remember { mutableStateOf(title) }
-    var lastMessage by remember { mutableStateOf(message) }
-    var lastLabel by remember { mutableStateOf(confirmLabel) }
-    if (visible) SideEffect {
-        mounted = true
-        lastTitle = title
-        lastMessage = message
-        lastLabel = confirmLabel
+    val snapshot = remember {
+        DialogSnapshot(title, message, confirmLabel, dismissLabel, destructive, error)
+    }
+    if (visible) {
+        snapshot.title = title
+        snapshot.message = message
+        snapshot.confirmLabel = confirmLabel
+        snapshot.dismissLabel = dismissLabel
+        snapshot.destructive = destructive
+        snapshot.error = error
     }
     LaunchedEffect(visible, reduced) {
+        if (visible) keeping = !reduced
         val target = if (visible) 1f else 0f
         if (reduced) reveal.snapTo(target)
         else reveal.animateTo(target, tween(if (visible) AppMotion.standard else AppMotion.quick))
-        if (!visible) mounted = false
+        if (!visible) keeping = false
     }
     val active = visible && !busy
+    val shownError = snapshot.error
+    val shownDismissLabel = snapshot.dismissLabel
     AlertDialog(
         modifier = Modifier.graphicsLayer {
             alpha = reveal.value
@@ -274,12 +286,12 @@ fun AppDialog(
             translationY = (1f - reveal.value) * 14.dp.toPx()
         },
         onDismissRequest = { if (active) onDismissRequest() },
-        title = { Text(if (visible) title else lastTitle, style = AppTypography.titleLarge) },
+        title = { Text(snapshot.title, style = AppTypography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-                Text(if (visible) message else lastMessage)
-                if (error != null) Text(
-                    error, color = MaterialTheme.colorScheme.error,
+                Text(snapshot.message)
+                if (shownError != null) Text(
+                    shownError, color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
             }
@@ -287,7 +299,7 @@ fun AppDialog(
         confirmButton = {
             Button(
                 enabled = active && confirmEnabled,
-                colors = if (destructive) ButtonDefaults.buttonColors(
+                colors = if (snapshot.destructive) ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
                 ) else ButtonDefaults.buttonColors(),
@@ -296,12 +308,12 @@ fun AppDialog(
                     onConfirm()
                 }
             ) {
-                if (busy && visible) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Text(if (visible) confirmLabel else lastLabel)
+                if (busy && visible && !reduced) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Text(snapshot.confirmLabel)
             }
         },
-        dismissButton = if (dismissLabel != null) {
-            { TextButton(enabled = active, onClick = onDismiss ?: onDismissRequest) { Text(dismissLabel) } }
+        dismissButton = if (shownDismissLabel != null) {
+            { TextButton(enabled = active, onClick = onDismiss ?: onDismissRequest) { Text(shownDismissLabel) } }
         } else null
     )
 }
@@ -454,9 +466,13 @@ private fun BreathingSyncDot(
 /** Delay transient loaders while retaining the host's progress semantics. */
 @Composable
 fun AppDelayedLoading(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val reduced = LocalReduceMotion.current
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(AppMotion.loadingDelay); visible = true }
-    androidx.compose.animation.AnimatedVisibility(visible, modifier = modifier,
-        enter = fadeIn(androidx.compose.animation.core.tween(AppMotion.quick)),
-        exit = fadeOut(androidx.compose.animation.core.tween(AppMotion.quick))) { content() }
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = if (reduced) EnterTransition.None else fadeIn(tween(AppMotion.quick)),
+        exit = if (reduced) ExitTransition.None else fadeOut(tween(AppMotion.quick))
+    ) { content() }
 }

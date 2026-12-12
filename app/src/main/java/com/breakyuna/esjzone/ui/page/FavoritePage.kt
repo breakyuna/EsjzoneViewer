@@ -1136,14 +1136,7 @@ private fun ShelfCard(
         ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(0.7f).clip(shape).combinedClickable(
-                enabled = enabled,
-                onClick = open,
-                onLongClickLabel = stringResource(R.string.bookshelf_edit),
-                onLongClick = onLongClick
-            )
-        ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(shape)) {
             AppNovelCover(
                 coverUrl = cover.url,
                 onImageLoaded = {

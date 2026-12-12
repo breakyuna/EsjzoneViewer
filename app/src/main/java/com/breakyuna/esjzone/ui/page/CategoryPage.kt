@@ -79,15 +79,14 @@ class CategoryPage(private val category: Category) : AppDestination {
             AppRefreshBox(
                 isRefreshing = state is CategoryPageModel.State.Loading,
                 onRefresh = model::retry,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().padding(padding)
             ) {
             AppStateContent(state) { snapshot ->
                 when (snapshot) {
                     CategoryPageModel.State.Loading ->
-                        DiscoveryLoadingState(modifier = Modifier.fillMaxSize().padding(padding))
+                        DiscoveryLoadingState(modifier = Modifier.fillMaxSize())
                     is CategoryPageModel.State.Error -> {
-                        val contentModifier = Modifier.fillMaxSize().padding(padding)
-                        Column(modifier = contentModifier) {
+                        Column(modifier = Modifier.fillMaxSize()) {
                             if (snapshot.failure == LoadFailureKind.NETWORK) {
                                 DiscoveryOfflineBanner(modifier = Modifier.padding(16.dp))
                             }
@@ -103,7 +102,7 @@ class CategoryPage(private val category: Category) : AppDestination {
                             DiscoveryEmptyState(
                                 title = stringResource(R.string.search_no_results),
                                 message = stringResource(R.string.search_no_results_message),
-                                modifier = Modifier.fillMaxSize().padding(padding),
+                                modifier = Modifier.fillMaxSize(),
                             )
                         } else {
                             val novels =
@@ -113,7 +112,7 @@ class CategoryPage(private val category: Category) : AppDestination {
                             PreserveAdaptiveListAnchor(listState, novels, columns, key = ::categoryNovelKey)
                             LazyColumn(
                                 state = listState,
-                                modifier = Modifier.fillMaxSize().wideContentWidth().padding(padding),
+                                modifier = Modifier.fillMaxSize().wideContentWidth(),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {

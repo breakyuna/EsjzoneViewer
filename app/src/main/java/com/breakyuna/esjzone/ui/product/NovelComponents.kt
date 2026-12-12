@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +50,7 @@ import com.breakyuna.esjzone.novellibrary.novel.CoverState
 import com.breakyuna.esjzone.ui.designsystem.AppShapes
 import com.breakyuna.esjzone.ui.designsystem.AppSpacing
 import com.breakyuna.esjzone.ui.designsystem.AppTheme
+import com.breakyuna.esjzone.ui.designsystem.AppTouchTarget
 import com.breakyuna.esjzone.ui.designsystem.AppTypography
 import com.breakyuna.esjzone.ui.designsystem.appAdultColors
 import com.breakyuna.esjzone.ui.designsystem.appStateColors
@@ -68,7 +70,12 @@ data class NovelCoverModel(
 )
 
 @Composable
-fun NovelCover(model: NovelCoverModel, modifier: Modifier = Modifier, shape: Shape = AppShapes.cover) {
+fun NovelCover(
+    model: NovelCoverModel,
+    modifier: Modifier = Modifier,
+    shape: Shape = AppShapes.cover,
+    onClick: (() -> Unit)? = null
+) {
     AppCoverImage(
         model = model.model,
         sourceState = model.state,
@@ -88,10 +95,17 @@ fun NovelCover(model: NovelCoverModel, modifier: Modifier = Modifier, shape: Sha
                 spotColor = Color.Black.copy(alpha = 0.25f)
             )
             .clip(shape)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .border(AppLayout.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), shape)
             .bookSpine()
     )
 }
+
+private fun isAdultTagLabel(label: String): Boolean =
+    label.contains("R18", ignoreCase = true) ||
+        label.contains("18+") ||
+        label.contains("成人") ||
+        label.contains("限制")
 
 @Immutable
 data class NovelTagModel(val label: String, val selected: Boolean = false)
@@ -103,10 +117,7 @@ fun NovelTag(
     onClick: (() -> Unit)? = null
 ) {
     val colors = appStateColors()
-    val isAdultTag = tag.label.contains("R18", ignoreCase = true) ||
-        tag.label.contains("18+") ||
-        tag.label.contains("成人") ||
-        tag.label.contains("限制")
+    val isAdultTag = isAdultTagLabel(tag.label)
     val adultColors = appAdultColors()
     AssistChip(
         onClick = { onClick?.invoke() },
@@ -273,19 +284,28 @@ fun NovelHero(
             ) {}
             NovelCover(
                 novel.cover,
-                Modifier.padding(top = AppSpacing.lg).then(coverModifier).width(122.dp).then(
-                    if (onCoverClick != null) Modifier.clickable(onClick = onCoverClick) else Modifier
-                )
+                Modifier.padding(top = AppSpacing.lg).then(coverModifier).width(122.dp),
+                onClick = onCoverClick
             )
             if (novel.metadata.tags.isNotEmpty()) {
+                val adultColors = appAdultColors()
                 Row(
                     Modifier.align(Alignment.TopEnd).padding(AppSpacing.md),
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
                 ) {
                     novel.metadata.tags.forEach { tag ->
-                        Text(tag.label, color = appAdultColors().content, style = AppTypography.labelMedium,
-                            modifier = Modifier.background(appAdultColors().container, AppShapes.compact)
-                                .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs))
+                        val isAdult = isAdultTagLabel(tag.label)
+                        Text(
+                            tag.label,
+                            color = if (isAdult) adultColors.content else colors.onSecondaryContainer,
+                            style = AppTypography.labelMedium,
+                            modifier = Modifier
+                                .background(
+                                    if (isAdult) adultColors.container else colors.secondaryContainer,
+                                    AppShapes.compact
+                                )
+                                .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs)
+                        )
                     }
                 }
             }
@@ -301,11 +321,19 @@ fun NovelHero(
                 novel.title, modifier = titleModifier, style = AppTypography.headlineSmall,
                 color = colors.onSurface, textAlign = TextAlign.Center
             )
-            novel.metadata.author?.let {
-                Text(it, modifier = authorModifier.padding(horizontal = AppSpacing.sm, vertical = AppSpacing.sm),
-                    style = AppTypography.labelLarge, color = colors.primary, textAlign = TextAlign.Center)
+            novel.metadata.author?.takeIf { it.isNotBlank() }?.let {
+                Box(
+                    modifier = Modifier
+                        .clip(AppShapes.compact)
+                        .then(authorModifier)
+                        .heightIn(min = AppTouchTarget.minimum)
+                        .padding(horizontal = AppSpacing.sm),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(it, style = AppTypography.labelLarge, color = colors.primary, textAlign = TextAlign.Center)
+                }
             }
-            novel.metadata.description?.let {
+            novel.metadata.description?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = AppTypography.bodySmall, color = colors.onSurfaceVariant,
                     textAlign = TextAlign.Center)
             }

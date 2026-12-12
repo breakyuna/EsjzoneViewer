@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import com.breakyuna.esjzone.ui.designsystem.globalStringResource as stringResource
@@ -319,9 +320,7 @@ fun AppNovelListItem(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(AppShapes.standard)
-            .background(MaterialTheme.colorScheme.surface)
-            .then(novelClickModifier(open))
+            .novelSurfaceClick(AppShapes.standard, MaterialTheme.colorScheme.surface, open)
     ) {
         Row(
             modifier = Modifier
@@ -391,9 +390,7 @@ fun AppNovelPreviewCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(AppShapes.standard)
-            .background(MaterialTheme.colorScheme.surface)
-            .then(novelClickModifier(open))
+            .novelSurfaceClick(AppShapes.standard, MaterialTheme.colorScheme.surface, open)
     ) {
         Row(
             modifier = Modifier
@@ -456,6 +453,28 @@ fun AppNovelPreviewCard(
             }
         }
     }
+}
+
+@Composable
+private fun Modifier.novelSurfaceClick(
+    shape: Shape,
+    color: Color,
+    onClick: (() -> Unit)?
+): Modifier {
+    if (onClick == null) return clip(shape).background(color)
+    if (LocalReduceMotion.current) return clip(shape).background(color).clickable(role = Role.Button, onClick = onClick)
+    val source = remember { MutableInteractionSource() }
+    val pressed = source.collectIsPressedAsState()
+    val scale = animateFloatAsState(
+        if (pressed.value) .965f else 1f,
+        animationSpec = if (pressed.value) AppMotion.spatialFast() else AppMotion.spatialDefault(),
+        label = "NovelPress"
+    )
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }.clip(shape).background(color)
+        .clickable(interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick)
 }
 
 @Composable

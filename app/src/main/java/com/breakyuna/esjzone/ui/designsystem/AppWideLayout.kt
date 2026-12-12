@@ -1,5 +1,6 @@
 package com.breakyuna.esjzone.ui.designsystem
 
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.tween
 import android.content.res.Configuration
 
@@ -25,6 +26,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.IntOffset
 import kotlin.math.floor
 
 internal data class AppViewportSize(val width: Float, val height: Float)
@@ -126,7 +128,7 @@ internal fun <T> PreserveAdaptiveListAnchor(
 internal fun LazyItemScope.appItemMotion(): Modifier =
     if (LocalReduceMotion.current) Modifier else Modifier.animateItem(
         fadeInSpec = tween(AppMotion.short),
-        placementSpec = AppMotion.spatialDefault(),
+        placementSpec = AppMotion.spatialDefault(IntOffset.VisibilityThreshold),
         fadeOutSpec = tween(AppMotion.quick)
     )
 

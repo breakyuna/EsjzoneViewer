@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -872,7 +873,7 @@ private fun novelDetailItems(
                     )
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                 ) {
                     NovelFavoriteButton(
@@ -880,7 +881,7 @@ private fun novelDetailItems(
                         pending = favoritePending,
                         failed = favoriteFailed,
                         onToggle = onToggleFavorite,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     NovelDownloadActions(
                         novel = detailed,
@@ -890,14 +891,17 @@ private fun novelDetailItems(
                         onExportTxt = onExportTxt,
                         onExportEpub = onExportEpub,
                         removedRemotely = removedRemotely,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                     if (detailed.forumUrl.isNotBlank()) {
                         OutlinedButton(
                             onClick = {
                                 openSystemBrowser(context, EsjzoneUrls.resolve(detailed.forumUrl))
                             },
-                            modifier = Modifier.size(AppTouchTarget.minimum),
+                            modifier = Modifier
+                                .width(AppTouchTarget.minimum)
+                                .heightIn(min = AppTouchTarget.minimum)
+                                .fillMaxHeight(),
                             shape = AppShapes.standard,
                             contentPadding = PaddingValues(horizontal = AppSpacing.sm, vertical = AppSpacing.sm)
                         ) {
@@ -2543,7 +2547,13 @@ private fun rememberSheetClose(state: SheetState): (() -> Unit) -> Unit {
     return { action ->
         if (!closing) {
             closing = true
-            if (reduced) action() else scope.launch {
+            if (reduced) {
+                try {
+                    action()
+                } finally {
+                    closing = false
+                }
+            } else scope.launch {
                 try {
                     state.hide()
                     if (!state.isVisible) action()

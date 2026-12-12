@@ -47,6 +47,7 @@ internal fun AppPageTabs(
         modifier.fillMaxWidth().selectableGroup()
             .background(colors.surfaceContainerHigh, AppShapes.pill)
             .drawBehind {
+                if (position == null && selected !in labels.indices) return@drawBehind
                 val x = (if (!reduced && position != null) position() else offset.value)
                     .coerceIn(0f, labels.lastIndex.toFloat())
                 val slot = size.width / labels.size

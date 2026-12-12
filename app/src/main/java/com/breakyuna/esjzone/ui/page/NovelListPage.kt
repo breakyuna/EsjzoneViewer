@@ -173,21 +173,20 @@ class NovelListPage(
             AppRefreshBox(
                 isRefreshing = model.isRefreshing,
                 onRefresh = model::retry,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().padding(padding)
             ) {
             AppStateContent(state) { snapshot ->
                 when (snapshot) {
                     NovelListPageModel.State.Loading ->
-                        DiscoveryLoadingState(modifier = Modifier.fillMaxSize().padding(padding))
+                        DiscoveryLoadingState(modifier = Modifier.fillMaxSize())
                     is NovelListPageModel.State.Error -> {
-                        val contentModifier = Modifier.fillMaxSize().padding(padding)
                         if (snapshot.failure == LoadFailureKind.NETWORK) {
-                            DiscoveryOfflineBanner(modifier = contentModifier.padding(16.dp))
+                            DiscoveryOfflineBanner(modifier = Modifier.fillMaxSize().padding(16.dp))
                         } else {
                             DiscoveryErrorState(
                                 message = stringResource(listFailureMessage(snapshot.failure)),
                                 onRetry = model::retry,
-                                modifier = contentModifier,
+                                modifier = Modifier.fillMaxSize(),
                             )
                         }
                     }
@@ -211,7 +210,7 @@ class NovelListPage(
                             },
                             gridView = gridView,
                             navigator = navigator,
-                            modifier = Modifier.fillMaxSize().padding(padding),
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                 }

@@ -134,6 +134,7 @@ SELECTABLE_PROSE_PAGES = (
 ROW_GESTURE_PAGES = (
     "page/FavoritePage.kt",
     "page/HistoryPage.kt",
+    "page/DownloadPage.kt",
     "page/BookmarksPage.kt",
     "page/UnderlinesPage.kt",
 )

@@ -334,7 +334,7 @@ fun AppSectionTitle(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp).semantics { heading() },
+            .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(Icons.Filled.Bookmark, null, tint = MaterialTheme.colorScheme.tertiary,
@@ -345,7 +345,7 @@ fun AppSectionTitle(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(start = AppSpacing.sm)
+            modifier = Modifier.weight(1f).padding(start = AppSpacing.sm).semantics { heading() }
         )
         supportingText?.takeIf(String::isNotBlank)?.let {
             Text(it, style = AppTypography.bodySmall, color = muted, maxLines = 1)

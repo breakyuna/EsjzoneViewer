@@ -62,6 +62,7 @@ class AppInteractionInstrumentedTest {
             }
         }
         compose.onNodeWithText("Delete").performClick()
+        compose.onNodeWithText("Delete").assertIsNotEnabled()
         compose.onNodeWithText("Cancel").assertIsNotEnabled()
         compose.runOnIdle {
             busy.value = false

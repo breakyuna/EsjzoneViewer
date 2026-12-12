@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-/** A quiet wash behind account and overview surfaces. Keep the middle clear for type. */
+/** A subtle wash behind account and overview surfaces. Keep the middle clear for type. */
 @Composable
 internal fun Modifier.inkLandscape(): Modifier {
     val ink = MaterialTheme.colorScheme.primary

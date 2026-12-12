@@ -630,6 +630,7 @@ private fun AppNavigationBarItem(
     )
     val colors = MaterialTheme.colorScheme
     val tint = lerp(colors.background.copy(alpha = .82f), colors.onPrimaryContainer, progress.value)
+    val rippleColor = if (selected) colors.onPrimaryContainer else colors.background
     Column(
         modifier = modifier.heightIn(min = BottomBarHeight).clip(AppShapes.pill)
             .drawBehind {
@@ -645,7 +646,7 @@ private fun AppNavigationBarItem(
             .selectable(
                 selected = selected,
                 interactionSource = remember(tab) { MutableInteractionSource() },
-                indication = ripple(color = tint),
+                indication = ripple(color = rippleColor),
                 role = Role.Tab,
                 onClick = { onSelected(tab) }
             ),

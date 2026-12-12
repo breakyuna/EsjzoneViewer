@@ -5,11 +5,14 @@ import androidx.compose.foundation.layout.Row
 import com.breakyuna.esjzone.ui.designsystem.inkLandscape
 import com.breakyuna.esjzone.ui.designsystem.AppStateContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
+import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -223,9 +226,12 @@ object LoginScreen : AppDestination {
                         ),
                         keyboardActions = KeyboardActions(onDone = { submit() })
                     )
+                    val reducedMotion = LocalReduceMotion.current
                     AnimatedVisibility(visible = accountMismatch,
-                        enter = expandVertically(AppMotion.spatialDefault()) + fadeIn(tween(AppMotion.quick)),
-                        exit = shrinkVertically(AppMotion.spatialFast()) + fadeOut(tween(AppMotion.quick))
+                        enter = if (reducedMotion) EnterTransition.None
+                            else expandVertically(AppMotion.spatialDefault()) + fadeIn(tween(AppMotion.quick)),
+                        exit = if (reducedMotion) ExitTransition.None
+                            else shrinkVertically(AppMotion.spatialFast()) + fadeOut(tween(AppMotion.quick))
                     ) {
                         Text(
                             text = stringResource(R.string.login_same_account_required),
@@ -236,8 +242,10 @@ object LoginScreen : AppDestination {
                         )
                     }
                     AnimatedVisibility(visible = loginFailed || loginNetworkFailed,
-                        enter = expandVertically(AppMotion.spatialDefault()) + fadeIn(tween(AppMotion.quick)),
-                        exit = shrinkVertically(AppMotion.spatialFast()) + fadeOut(tween(AppMotion.quick))
+                        enter = if (reducedMotion) EnterTransition.None
+                            else expandVertically(AppMotion.spatialDefault()) + fadeIn(tween(AppMotion.quick)),
+                        exit = if (reducedMotion) ExitTransition.None
+                            else shrinkVertically(AppMotion.spatialFast()) + fadeOut(tween(AppMotion.quick))
                     ) {
                         Text(
                             text = stringResource(if (loginNetworkFailed) R.string.login_network_fail else R.string.login_fail),

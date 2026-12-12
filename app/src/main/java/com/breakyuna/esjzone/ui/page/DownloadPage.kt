@@ -1,6 +1,8 @@
 package com.breakyuna.esjzone.ui.page
 
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -156,9 +158,11 @@ object DownloadPage : AppDestination {
         var editing by rememberSaveable { mutableStateOf(false) }
         var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
         var pendingDelete by remember { mutableStateOf<List<String>>(emptyList()) }
+        var deleteFromSelection by remember { mutableStateOf(false) }
         var showDelete by remember { mutableStateOf(false) }
         var deleteFailed by remember { mutableStateOf(false) }
         val deleteDone = stringResource(R.string.download_delete_done)
+        val deleteOutcome by model.deleteOutcome.collectAsStateWithLifecycle()
 
         val titleChanges by com.breakyuna.esjzone.database.NovelTitleRepository.titleChanges.collectAsStateWithLifecycle()
         val downloadChanges by PresentationAccess.downloads.changes.collectAsStateWithLifecycle()
@@ -168,12 +172,33 @@ object DownloadPage : AppDestination {
             if (!deleting) model.refresh()
         }
         LaunchedEffect(entries) { selected = selected.intersect(entries.mapTo(LinkedHashSet()) { it.novelUrl }) }
+        LaunchedEffect(deleteOutcome, deleting) {
+            val outcome = deleteOutcome ?: return@LaunchedEffect
+            if (deleting) return@LaunchedEffect
+            model.consumeDeleteOutcome(outcome.id)
+            if (state is DownloadPageModel.State.Content) {
+                val succeeded = outcome.requested.toSet() - outcome.failed.toSet()
+                pendingDelete = outcome.failed
+                deleteFailed = outcome.failed.isNotEmpty()
+                showDelete = deleteFailed
+                if (editing) {
+                    selected = selected - succeeded
+                    if (outcome.fromSelection && !deleteFailed) editing = false
+                }
+                if (!deleteFailed) snackbarHost.showSnackbar(deleteDone)
+            } else {
+                showDelete = false
+                editing = false
+                selected = emptySet()
+            }
+        }
         BackHandler(enabled = editing && !showDelete) {
             if (!deleting) { editing = false; selected = emptySet() }
         }
 
-        fun requestDelete(urls: Collection<String>) {
+        fun requestDelete(urls: Collection<String>, fromSelection: Boolean) {
             deleteFailed = false
+            deleteFromSelection = fromSelection
             pendingDelete = urls.distinct().filter(String::isNotBlank)
             showDelete = pendingDelete.isNotEmpty()
         }
@@ -195,7 +220,7 @@ object DownloadPage : AppDestination {
                                     IconButton(onClick = { selected = if (selected.size == entries.size) emptySet() else entries.mapTo(LinkedHashSet()) { it.novelUrl } }, enabled = entries.isNotEmpty() && !deleting && !migrationLocked) {
                                         Icon(Icons.Filled.SelectAll, stringResource(R.string.download_select_all))
                                     }
-                                    IconButton(onClick = { requestDelete(selected) }, enabled = selected.isNotEmpty() && !deleting && !migrationLocked) {
+                                    IconButton(onClick = { requestDelete(selected, fromSelection = true) }, enabled = selected.isNotEmpty() && !deleting && !migrationLocked) {
                                         Icon(Icons.Filled.DeleteOutline, stringResource(R.string.download_delete_selected), tint = MaterialTheme.colorScheme.error)
                                     }
                                     IconButton(onClick = { editing = false; selected = emptySet() }, enabled = !deleting) {
@@ -298,7 +323,7 @@ object DownloadPage : AppDestination {
                                     editing = true
                                 }
                             },
-                            onDelete = { requestDelete(listOf(it)) },
+                            onDelete = { requestDelete(listOf(it), fromSelection = false) },
                             onOpen = { navigator.pushIfNotCurrent(DownloadedNovelPage(it)) },
                             modifier = Modifier.fillMaxSize().accountContentWidth()
                         )
@@ -320,25 +345,7 @@ object DownloadPage : AppDestination {
             error = if (deleteFailed) stringResource(R.string.download_delete_failed) else null,
             onConfirm = {
                 deleteFailed = false
-                val requested = pendingDelete
-                model.delete(requested)
-                scope.launch {
-                    // The first fresh metadata snapshot includes partial deletions.
-                    val result = model.state.first { it !is DownloadPageModel.State.Content || !it.deleting }
-                    if (result is DownloadPageModel.State.Content) {
-                        val remaining = result.novels.mapTo(hashSetOf()) { it.novelUrl }
-                        pendingDelete = requested.filter { it in remaining }
-                        deleteFailed = pendingDelete.isNotEmpty()
-                        showDelete = deleteFailed
-                        if (editing) {
-                            selected = pendingDelete.toSet()
-                            editing = deleteFailed
-                        }
-                        if (!deleteFailed) snackbarHost.showSnackbar(deleteDone)
-                    } else {
-                        showDelete = false
-                    }
-                }
+                model.delete(pendingDelete, fromSelection = deleteFromSelection)
             }
         )
     }
@@ -455,9 +462,23 @@ private class DownloadPageModel : AppStateViewModel<DownloadPageModel.State>(Sta
         data class Error(val message: String) : State()
     }
 
+    data class DeleteOutcome(
+        val id: Long,
+        val requested: List<String>,
+        val failed: List<String>,
+        val fromSelection: Boolean
+    )
+
     private var refreshJob: Job? = null
     private val refreshLock = Any()
     private var refreshGeneration = 0L
+    private var deleteGeneration = 0L
+    private val mutableDeleteOutcome = MutableStateFlow<DeleteOutcome?>(null)
+    val deleteOutcome: StateFlow<DeleteOutcome?> = mutableDeleteOutcome.asStateFlow()
+
+    fun consumeDeleteOutcome(id: Long) {
+        if (mutableDeleteOutcome.value?.id == id) mutableDeleteOutcome.value = null
+    }
 
     private fun publish(generation: Long, state: State) = synchronized(refreshLock) {
         if (generation == refreshGeneration) mutableState.value = state
@@ -503,19 +524,34 @@ private class DownloadPageModel : AppStateViewModel<DownloadPageModel.State>(Sta
         }
     }
 
-    fun delete(urls: Iterable<String>) {
+    fun delete(urls: Iterable<String>, fromSelection: Boolean): Boolean {
         val targets = urls.distinct().filter(String::isNotBlank)
-        if (targets.isEmpty()) return
+        if (targets.isEmpty()) return false
+        val outcomeId: Long
         synchronized(refreshLock) {
-            val current = mutableState.value as? State.Content ?: return
-            if (current.deleting) return
+            val current = mutableState.value as? State.Content ?: return false
+            if (current.deleting) return false
             ++refreshGeneration
+            outcomeId = ++deleteGeneration
             refreshJob?.cancel()
             mutableState.value = current.copy(deleting = true)
         }
         viewModelScope.launch(Dispatchers.IO) {
-            try { PresentationAccess.downloads.deleteAll(targets) } catch (e: CancellationException) { throw e } catch (e: Exception) { AppLogger.e("DownloadPageModel", "Failed to delete downloaded novels", e) }
+            val failed = mutableListOf<String>()
+            for (url in targets) {
+                val ok = try {
+                    PresentationAccess.downloads.delete(url)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLogger.e("DownloadPageModel", "Failed to delete downloaded novel: $url", e)
+                    false
+                }
+                if (!ok) failed += url
+            }
             startRefresh(allowDeleting = true)
+            mutableDeleteOutcome.value = DeleteOutcome(outcomeId, targets, failed, fromSelection)
         }
+        return true
     }
 }

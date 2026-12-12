@@ -79,14 +79,16 @@ internal fun AppBookshelfRecentReads(
                         initialImage = transition.initialImage,
                         coverState = cover.state,
                         title = title,
-                        modifier = Modifier.then(transition.modifier).size(76.dp, 108.dp)
+                        modifier = Modifier.then(transition.modifier).size(76.dp, 108.dp),
+                        isAdult = entry.isAdult
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                         Text(title, style = AppTypography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (activity != null) {
-                            val progress = (activity.bookProgress ?: fullBookProgress(
+                            val rawProgress = activity.bookProgress?.takeIf { it.isFinite() } ?: fullBookProgress(
                                 activity.chapterIndex, activity.totalChapters, activity.chapterProgress
-                            )).coerceIn(0f, 1f)
+                            )
+                            val progress = if (rawProgress.isFinite()) rawProgress.coerceIn(0f, 1f) else 0f
                             Text(activity.chapterName, style = AppTypography.bodySmall, color = colors.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                             LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())

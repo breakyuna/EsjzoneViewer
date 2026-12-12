@@ -7,9 +7,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalDensity
 import com.breakyuna.esjzone.ui.designsystem.AppMotion
 import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
 import com.breakyuna.esjzone.ui.designsystem.rememberTouchExplorationEnabled
@@ -26,12 +26,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -48,20 +46,19 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.breakyuna.esjzone.ui.designsystem.GlobalText as Text
-import androidx.compose.material3.TextButton
 import com.breakyuna.esjzone.ui.designsystem.contentArrival
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.breakyuna.esjzone.ui.designsystem.globalStringResource as stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -179,6 +176,7 @@ internal fun LazyListScope.weeklyPopularCarousel(
                 }
             }
         }
+        val cardHeight = HOME_WEEKLY_POPULAR_CARD_HEIGHT * LocalDensity.current.fontScale.coerceIn(1f, 1.35f)
         Column(modifier = Modifier.contentArrival(), verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
             HorizontalPager(
                 state = pagerState,
@@ -191,10 +189,16 @@ internal fun LazyListScope.weeklyPopularCarousel(
                     EsjzoneUrls.canonicalPageKey(novel.url).ifBlank { novel.name.trim() },
                     page
                 )
+                val interaction = if (visible.size == 1) {
+                    remember(page) { MutableInteractionSource() }
+                } else {
+                    cardInteractions[page % visible.size]
+                }
                 WeeklyPopularCard(
                     novel = novel,
                     target = target,
-                    interactionSource = cardInteractions[page % visible.size],
+                    cardHeight = cardHeight,
+                    interactionSource = interaction,
                     modifier = Modifier.graphicsLayer {
                         if (!reducedMotion && !wide) {
                             val distance = kotlin.math.abs(
@@ -248,6 +252,7 @@ internal fun LazyListScope.weeklyPopularCarousel(
 private fun WeeklyPopularCard(
     novel: WeeklyPopularNovel,
     target: ContainerTransformTarget,
+    cardHeight: Dp,
     interactionSource: MutableInteractionSource,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
@@ -259,7 +264,7 @@ private fun WeeklyPopularCard(
     Card(
         onClick = { coverSource.open(onClick) },
         interactionSource = interactionSource,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().height(cardHeight),
         shape = AppShapes.prominent,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
     ) {
@@ -268,10 +273,10 @@ private fun WeeklyPopularCard(
             coverState = novel.coverState,
             initialImage = coverSource.initialImage,
             backgroundModifier = Modifier.homeCarouselSharedElement(target, HomeCarouselElement.BACKDROP),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().height(cardHeight)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = HOME_WEEKLY_POPULAR_CARD_HEIGHT)
+                modifier = Modifier.fillMaxWidth().height(cardHeight)
                     .homeCarouselForeground(target).containerTransformContent()
                     .padding(horizontal = 20.dp, vertical = 22.dp),
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.lg),
@@ -316,7 +321,7 @@ private fun WeeklyPopularCard(
                     coverUrl = novel.coverUrl, onImageLoaded = coverSource.onImageLoaded,
                     initialImage = coverSource.initialImage, coverState = novel.coverState,
                     title = novel.name, isAdult = novel.isAdult,
-                    modifier = Modifier.widthIn(max = 350.dp).fillMaxWidth(.41f)
+                    modifier = Modifier.fillMaxWidth(.41f).widthIn(max = 144.dp)
                         .aspectRatio(.7f).homeCarouselSharedElement(target, HomeCarouselElement.COVER)
                 )
             }
@@ -361,16 +366,20 @@ internal fun LazyListScope.homeCollection(
         items(
             count = rows.size,
             key = { rowIndex -> homeGridRowKey(title, rows[rowIndex]) },
-            contentType = { "home-grid-row" }
+            contentType = { rowIndex -> if (rows[rowIndex].size == 1) "home-grid-single" else "home-grid-row" }
         ) { rowIndex ->
             val row = rows[rowIndex]
+            val rowModifier = Modifier.contentArrival()
+                .padding(bottom = if (rowIndex < rows.size - 1) AppSpacing.lg else AppSpacing.zero)
+                .then(
+                    if (row.size > 1) Modifier.semantics { contentDescription = "$title row $rowIndex" }
+                    else Modifier
+                )
             NovelGridRow(
                 row = row,
                 showLatestTitle = false,
                 onNovelClick = onNovelClick,
-                modifier = Modifier.contentArrival()
-                    .padding(bottom = if (rowIndex < rows.size - 1) AppSpacing.lg else AppSpacing.zero)
-                    .semantics { contentDescription = "$title row $rowIndex" }
+                modifier = rowModifier
             )
         }
     }

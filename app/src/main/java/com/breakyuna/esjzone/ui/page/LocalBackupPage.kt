@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
@@ -260,6 +261,7 @@ object LocalBackupPage : AppDestination {
                                 val checked = category.name in selectedNames
                                 Row(
                                     Modifier.weight(1f).padding(AppSpacing.xxs).heightIn(min = 48.dp)
+                                        .clip(AppShapes.compact)
                                         .background(if (checked) MaterialTheme.colorScheme.primaryContainer
                                             else MaterialTheme.colorScheme.surfaceContainerLow, AppShapes.compact)
                                         .toggleable(value = checked, enabled = !state.busy, role = Role.Checkbox) {

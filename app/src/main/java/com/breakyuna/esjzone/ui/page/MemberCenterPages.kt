@@ -253,6 +253,7 @@ private data class ExperienceProfileInfo(val current: Int?, val target: Int?, va
 @Composable
 private fun ExperienceProgress(progress: ExperienceProfileInfo) {
     val (current, target, registerDate) = progress
+    if (current == null && registerDate == null) return
     Column(Modifier.fillMaxWidth().clip(AppShapes.prominent).background(MaterialTheme.colorScheme.surface)
         .inkLandscape().padding(AppSpacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {

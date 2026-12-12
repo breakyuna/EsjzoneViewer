@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import com.breakyuna.esjzone.ui.designsystem.LocalReduceMotion
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.animateDpAsState
 import com.breakyuna.esjzone.ui.reader.ReaderChromeMotion
@@ -2909,13 +2908,14 @@ class ChapterPage(
                                 )
                             }
 
-                            Row(
+                            val visibleTools = readerSettings.toolbarTools.distinct().take(ReaderTool.MAX_VISIBLE)
+                            if (visibleTools.isNotEmpty()) Row(
                                 modifier = Modifier.fillMaxWidth().padding(bottom = AppSpacing.sm)
                                     .background(MaterialTheme.colorScheme.onBackground, AppShapes.pill)
                                     .padding(vertical = AppSpacing.xs),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                readerSettings.toolbarTools.distinct().take(ReaderTool.MAX_VISIBLE).forEach { tool ->
+                                visibleTools.forEach { tool ->
                                     val active = when (tool) {
                                         ReaderTool.BOOKMARK -> isBookmarked
                                         ReaderTool.EYE_PROTECTION -> readerSettings.eyeProtectionEnabled && !customBackground

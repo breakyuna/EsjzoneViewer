@@ -3,13 +3,14 @@ package com.breakyuna.esjzone.ui.page
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,9 +48,9 @@ internal fun ReaderSheetSurface(
     val handle = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .38f)
     var height by remember { mutableFloatStateOf(0f) }
     var travel by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(visible, reduced) {
-        if (visible) travel = 0f
-    }
+    var wasVisible by remember { mutableStateOf(visible) }
+    if (visible && !wasVisible) travel = 0f
+    wasVisible = visible
     val header = Modifier.drawBehind {
         val y = 5.dp.toPx()
         val half = 16.dp.toPx()
@@ -59,6 +60,7 @@ internal fun ReaderSheetSurface(
         if (!visible) return@pointerInput
         val velocity = VelocityTracker()
         var settle: Job? = null
+        var seeded = false
         fun restore() {
             if (reduced) travel = 0f
             else settle = scope.launch {
@@ -70,10 +72,16 @@ internal fun ReaderSheetSurface(
                 onDragStart = {
                     settle?.cancel()
                     velocity.resetTracking()
+                    seeded = false
                 },
                 onVerticalDrag = { change, delta ->
+                    val previous = travel
                     travel = (travel + delta).coerceIn(0f, height)
                     // Track displacement because the header moves with the finger.
+                    if (!seeded) {
+                        velocity.addPosition(change.previousUptimeMillis, Offset(0f, previous))
+                        seeded = true
+                    }
                     velocity.addPosition(change.uptimeMillis, Offset(0f, travel))
                 },
                 onDragEnd = {
@@ -88,7 +96,7 @@ internal fun ReaderSheetSurface(
         } finally {
             settle?.cancel()
         }
-    }
+    }.padding(top = 12.dp)
     Surface(
         modifier = modifier.onSizeChanged { height = it.height.toFloat() }
             .offset { IntOffset(0, travel.roundToInt()) },

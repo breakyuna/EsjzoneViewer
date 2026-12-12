@@ -38,7 +38,8 @@ object AppMotion {
 
     fun <T> spatialFast() = spring<T>(dampingRatio = 0.9f, stiffness = 1400f)
 
-    fun <T> spatialDefault() = spring<T>(dampingRatio = 0.9f, stiffness = 700f)
+    fun <T> spatialDefault(visibilityThreshold: T? = null) =
+        spring(dampingRatio = 0.9f, stiffness = 700f, visibilityThreshold = visibilityThreshold)
 
     fun <T> spatialSlow() = spring<T>(dampingRatio = 0.9f, stiffness = 300f)
 

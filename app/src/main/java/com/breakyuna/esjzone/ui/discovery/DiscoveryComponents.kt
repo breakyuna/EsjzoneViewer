@@ -39,8 +39,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
@@ -412,7 +411,7 @@ fun DiscoveryCategoryNovelCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        Icon(Icons.Filled.ArrowForward, contentDescription = com.breakyuna.esjzone.ui.designsystem.globalStringResource(R.string.forum_open_novel))
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = com.breakyuna.esjzone.ui.designsystem.globalStringResource(R.string.forum_open_novel))
     }
 }
 
@@ -456,7 +455,7 @@ fun DiscoveryCategoryCard(
                             .padding(horizontal = AppSpacing.sm, vertical = AppSpacing.xs),
                         color = adultColors.content)
                 } else {
-                    Icon(Icons.Filled.ArrowForward, null, modifier = Modifier.size(18.dp), tint = accent)
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, modifier = Modifier.size(18.dp), tint = accent)
                 }
             }
             Text(title, style = AppTypography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -478,10 +477,10 @@ fun DiscoveryFilterMenu(
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
         Surface(
+            onClick = { expanded = true },
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (compact) Modifier.heightIn(min = 48.dp) else Modifier)
-                .clickable { expanded = true }
                 .semantics {
                     contentDescription = "$label：${selected.label}"
                     role = Role.Button

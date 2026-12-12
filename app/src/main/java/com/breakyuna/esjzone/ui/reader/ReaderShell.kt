@@ -125,6 +125,7 @@ fun ReaderShell(
             .focusGroup()
             .pointerInput(pagedGesturesEnabled, verticalContentScrollable, bookmarkPullEnabled) {
                 awaitEachGesture {
+                    var committedBookmark = false
                     try {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val verticalThreshold = maxOf(96.dp.toPx(), size.height * 0.12f)
@@ -179,6 +180,10 @@ fun ReaderShell(
                                 val distance = (last.y - start.y - viewConfiguration.touchSlop).coerceAtLeast(0f)
                                 val limit = 80.dp.toPx()
                                 pullOffset = limit * distance / (limit + distance)
+                            } else if (pullingBookmark && (multiTouch || childConsumed)) {
+                                pullingBookmark = false
+                                pullOffset = 0f
+                                pullProgress = 0f
                             }
                             if (!change.pressed) released = change.position
                             // Only count consumption by children, not our own claimed swipe.
@@ -196,8 +201,10 @@ fun ReaderShell(
                         val release = released
                         val swipeAllowed = ownsSwipe && release != null && !childConsumed && !multiTouch && !longPress
                         when {
-                            swipeAllowed && axis == ReaderDragAxis.VERTICAL && bookmarkPullEnabled && verticalDirection == false ->
+                            swipeAllowed && axis == ReaderDragAxis.VERTICAL && bookmarkPullEnabled && verticalDirection == false -> {
+                                committedBookmark = true
                                 currentBookmarkPull()
+                            }
                             release != null && !childConsumed && !multiTouch &&
                                 duration < viewConfiguration.longPressTimeoutMillis && maxDistance < viewConfiguration.touchSlop -> {
                                 if (contentHasFocus) {
@@ -215,6 +222,7 @@ fun ReaderShell(
                     } finally {
                         pullingBookmark = false
                         pullOffset = 0f
+                        if (!committedBookmark) pullProgress = 0f
                     }
                 }
             }

@@ -15,9 +15,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -164,7 +166,7 @@ object ProfileTab : AppTab {
                 }
                 profileName = fresh.name
                 profileAvatar = fresh.avatarUrl
-                profileLevel = fresh.level
+                profileLevel = fresh.level?.trim()?.takeIf(String::isNotBlank)
                 withContext(Dispatchers.IO) { cacheUserProfile(authorization, domain, fresh) }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { AppLogger.w("ProfileTab", "Profile unavailable; using local snapshot", e) } finally { loading = false }
         }
@@ -241,9 +243,12 @@ private fun profileMenuItems(): List<ProfileMenuItem> = listOf(
 private fun ProfileActions(items: List<ProfileMenuItem>, onClick: (ProfileMenuItem) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
         items.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
+            ) {
                 pair.forEach { item ->
-                    ProfileAction(item, Modifier.weight(1f)) { onClick(item) }
+                    ProfileAction(item, Modifier.weight(1f).fillMaxHeight()) { onClick(item) }
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -293,7 +298,10 @@ private fun ProfileHero(profile: UserProfile?, domain: String, avatarCacheKey: S
                             Text(user.name, style = AppTypography.headlineSmall, color = colors.onSurface,
                                 textAlign = TextAlign.Center)
                             val experience = user.exp?.let { stringResource(R.string.profile_experience, it) }
-                            val details = listOfNotNull(user.level?.trim(), experience).joinToString("  ·  ")
+                            val details = listOfNotNull(
+                                user.level?.trim()?.takeIf(String::isNotBlank),
+                                experience
+                            ).joinToString("  ·  ")
                             if (details.isNotBlank()) {
                                 Text(details, style = AppTypography.labelLarge, color = colors.primary,
                                     textAlign = TextAlign.Center)

@@ -756,12 +756,12 @@ private fun NavigationBarPreview(
                             }
                             .padding(2.dp)
                             .background(
-                                MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.10f else 0.08f),
+                                MaterialTheme.colorScheme.background.copy(alpha = if (isDark) 0.16f else 0.14f),
                                 placeholderShape
                             )
                             .border(
                                 AppLayout.divider,
-                                MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.24f else 0.18f),
+                                MaterialTheme.colorScheme.background.copy(alpha = if (isDark) 0.36f else 0.32f),
                                 placeholderShape
                             )
                     )
@@ -1316,7 +1316,8 @@ private fun PaletteSettingRow(
                         label,
                         style = AppTypography.labelMedium,
                         color = if (isSelected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
