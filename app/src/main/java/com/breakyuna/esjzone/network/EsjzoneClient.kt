@@ -360,6 +360,7 @@ object EsjzoneClient {
             }
             val cancellation = pageRequestCancellation.get()
             val requestCookieJar = AuthorizationCookieJar(authorization, deferResponses = true)
+            val removalOrder = RemovedNovels.nextRequestOrder()
             val responseData = try {
                 val response = try {
                     flight.checkRemaining()
@@ -410,18 +411,32 @@ object EsjzoneClient {
             if (PageResponsePolicy.hasScriptLoginRedirect(responseData.body)) {
                 persistentCookieJar?.invalidateVerification(authorization)
             }
+            fun recordRemovalObservation(removed: Boolean) {
+                // Order this update against both caller cancellation and cache invalidation.
+                synchronized(cancellation ?: RemovedNovels) {
+                    if (cancellation?.isCancelled() == true) throw CancellationException("Page request cancelled")
+                    synchronized(RemovedNovels) {
+                        flight.checkRemaining()
+                        if (requestEpoch != cacheEpoch.get()) return
+                        if (removed) RemovedNovels.markRemoved(url, removalOrder)
+                        else RemovedNovels.clearRemoved(url, removalOrder)
+                    }
+                }
+            }
             if (validation.novelRemoved) {
-                RemovedNovels.markRemoved(url)
+                recordRemovalObservation(removed = true)
                 val error = NovelRemovedException(url)
                 owner.completeExceptionally(error)
                 throw error
             }
             if (validation.trusted) {
-                if (pageKind == PageKind.DETAIL || pageKind == PageKind.CHAPTER) {
-                    RemovedNovels.clearRemoved(url)
-                }
                 validateBody?.invoke(responseData.body)
                 flight.checkRemaining()
+                if ((pageKind == PageKind.DETAIL || pageKind == PageKind.CHAPTER) &&
+                    RemovedNovels.novelId(url)?.let { it == RemovedNovels.novelId(responseData.finalUrl) } == true
+                ) {
+                    recordRemovalObservation(removed = false)
+                }
                 requestCookieJar.commitDeferredResponses()
                 if (cacheResponse) {
                     if (requestEpoch != cacheEpoch.get()) {
@@ -495,9 +510,11 @@ object EsjzoneClient {
     }
 
     fun clearPageCache() {
-        cacheEpoch.incrementAndGet()
+        synchronized(RemovedNovels) {
+            cacheEpoch.incrementAndGet()
+            RemovedNovels.clearAll()
+        }
         inFlightPages.clear()
-        RemovedNovels.clearAll()
         var failure: Exception? = null
         listOf<() -> Unit>(
             NovelDetailCache::clear,
@@ -604,7 +621,7 @@ object EsjzoneClient {
     /** Invalidates one account-scoped page after a successful remote write. */
     internal fun invalidatePage(authorization: Authorization, url: String) {
         val cacheKey = pageCacheKey(authorization, url)
-        cacheEpoch.incrementAndGet()
+        synchronized(RemovedNovels) { cacheEpoch.incrementAndGet() }
         NovelDetailCache.remove(cacheKey)
         PageCache.remove(cacheKey)
     }
@@ -741,7 +758,7 @@ object EsjzoneClient {
         // Prevent an old in-flight response from repopulating a cache namespace after
         // logout. The account-scoped files themselves remain safely inaccessible and can
         // still be reclaimed by the normal cache size policy.
-        cacheEpoch.incrementAndGet()
+        synchronized(RemovedNovels) { cacheEpoch.incrementAndGet() }
         inFlightPages.clear()
         PageCache.cancelPendingWrites()
         persistentCookieJar?.clear(host)

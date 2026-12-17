@@ -203,6 +203,38 @@ class PageResponsePolicyTest {
         }
     }
 
+    @Test
+    fun olderRemovalCannotOverwriteNewerRecoveryAcrossRoutes() {
+        val detail = "https://www.esjzone.one/detail/123.html"
+        val chapter = "https://www.esjzone.cc/forum/123/42.html"
+        RemovedNovels.clearAll()
+        try {
+            val older = RemovedNovels.nextRequestOrder()
+            val newer = RemovedNovels.nextRequestOrder()
+            RemovedNovels.clearRemoved(detail, newer)
+            RemovedNovels.markRemoved(chapter, older)
+            assertFalse(RemovedNovels.isRemoved(detail))
+        } finally {
+            RemovedNovels.clearAll()
+        }
+    }
+
+    @Test
+    fun olderRecoveryCannotOverwriteNewerRemovalAcrossRoutes() {
+        val detail = "https://www.esjzone.one/detail/123.html"
+        val chapter = "https://www.esjzone.cc/forum/123/42.html"
+        RemovedNovels.clearAll()
+        try {
+            val older = RemovedNovels.nextRequestOrder()
+            val newer = RemovedNovels.nextRequestOrder()
+            RemovedNovels.markRemoved(chapter, newer)
+            RemovedNovels.clearRemoved(detail, older)
+            assertTrue(RemovedNovels.isRemoved(detail))
+        } finally {
+            RemovedNovels.clearAll()
+        }
+    }
+
     private fun validHome(): String = """
         <html><head><title>ESJZone</title></head><body><section><a href="/detail/123.html">Novel</a></section>
         </body></html>

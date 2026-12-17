@@ -301,23 +301,39 @@ internal fun Throwable.isNovelRemoved(): Boolean {
  * refresh still probes the site and clears the entry if the novel returns.
  */
 internal object RemovedNovels {
-    private val removedIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private data class Observation(val order: Long, val removed: Boolean)
+
+    private val observations = mutableMapOf<String, Observation>()
+    private val requestOrder = java.util.concurrent.atomic.AtomicLong()
+    internal fun nextRequestOrder(): Long = requestOrder.incrementAndGet()
     private val novelIdPattern = Regex("""/(?:detail|forum)/([0-9]+)(?:/|\.html|$)""")
 
     internal fun novelId(rawUrl: String): String? =
         novelIdPattern.find(rawUrl)?.groupValues?.getOrNull(1)?.takeIf(String::isNotBlank)
 
-    fun markRemoved(url: String) {
-        novelId(url)?.let(removedIds::add)
+    internal fun markRemoved(url: String, order: Long = nextRequestOrder()) {
+        observe(url, order, removed = true)
     }
 
-    fun clearRemoved(url: String) {
-        novelId(url)?.let(removedIds::remove)
+    internal fun clearRemoved(url: String, order: Long = nextRequestOrder()) {
+        observe(url, order, removed = false)
     }
 
-    fun isRemoved(url: String): Boolean = novelId(url)?.let(removedIds::contains) == true
+    @Synchronized
+    private fun observe(url: String, order: Long, removed: Boolean) {
+        val id = novelId(url) ?: return
+        val previous = observations[id]
+        // Keep the order of a recovery too: a delayed removal must not undo it.
+        if (previous == null || order > previous.order) {
+            observations[id] = Observation(order, removed)
+        }
+    }
 
+    @Synchronized
+    fun isRemoved(url: String): Boolean = novelId(url)?.let { observations[it]?.removed } == true
+
+    @Synchronized
     internal fun clearAll() {
-        removedIds.clear()
+        observations.clear()
     }
 }
