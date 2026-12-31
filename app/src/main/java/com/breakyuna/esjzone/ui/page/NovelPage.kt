@@ -376,12 +376,7 @@ class NovelPage(
                     showTitle = heroScrolledAway && state !is NovelPageModel.State.Error && state !is NovelPageModel.State.Removed,
                     onBack = { navigator.pop() },
                     onOpenExternal = {
-                        openSystemBrowser(
-                            context,
-                            (state as? NovelPageModel.State.Result)?.detailed?.sourceUrl
-                                ?.takeIf(String::isNotBlank)
-                                ?: EsjzoneUrls.resolve(novel.url)
-                        )
+                        EsjzoneUrls.novelDetailUrl(novel.url)?.let { openSystemBrowser(context, it) }
                     },
                     onMore = { showMoreActions = true }
                 )
@@ -1336,7 +1331,7 @@ private fun RebuiltDetailTopBar(
             IconButton(onClick = onOpenExternal, modifier = Modifier.size(AppTouchTarget.minimum)) {
                 Icon(
                     imageVector = Icons.Filled.OpenInNew,
-                    contentDescription = stringResource(R.string.novel_open_source)
+                    contentDescription = stringResource(R.string.novel_open_esjzone_detail)
                 )
             }
             IconButton(onClick = onMore, modifier = Modifier.size(AppTouchTarget.minimum)) {
