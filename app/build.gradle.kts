@@ -87,6 +87,11 @@ android {
                 "proguard-rules.pro"
             )
         }
+        create("performance") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debugConfig")
+            matchingFallbacks += "release"
+        }
     }
     testOptions {
         unitTests {
