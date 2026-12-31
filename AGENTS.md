@@ -7,21 +7,21 @@
 - **最小改动**：优先保证核心主流程正确；不做顺手重构、额外抽象、兼容层、兜底机制或无关测试；仅处理真实影响当前功能的边界问题。删除看似未用代码前，先确认资源、反射与网页解析引用。
 - **禁止变更项**：未经明确要求，不得修改 `applicationId`、包名、数据库名称、远程仓库地址、发布签名配置，或破坏 GPL-3.0 许可证与第三方库归属信息。
 - **凭据隔离**：不得在代码、日志、异常、测试数据、提交记录或文档中写入真实密码、Cookie、`ews_key`、`ews_token` 或其他凭据。本地签名密钥库、Gradle 属性、测试账号等敏感配置可由构建环境透明使用，但不得主动读取、回显、复制、修改、删除或提交。
-- **默认仅静态检查**：未经用户明确要求，不得运行任何编译、测试、构建或会触发编译的 Android Lint；改动规模大或已有测试用例均不构成授权，“修复”“改进”“检查更改”亦不视为授权。验证达到“足以证明本次修改正确”即可停止。
+- **按需验证**：根据改动范围和风险主动执行本地验证，无需逐项征求许可。用户指定验证范围或要求停止时，以用户要求为准。
 
 ## 工作流程与文档入口
 
 1. 修改前确认调用链；涉及站点接口/解析先查 `NETWORK/`，涉及存储、手势、宽屏或安全边界先查 `docs/`。
-2. 按下文边界实现最小改动；行为变更补充检验结果的测试（补充测试源码不代表获准运行）。
+2. 按下文边界实现最小改动；行为变更补充并运行能验证预期结果的相关测试。
 3. 同步更新受影响的资源、引用与文档（改动站点 URL、CSS selector、更新协议或登录流程时，同步更新 `NETWORK/`）。
-4. 默认仅执行文末静态检查，并如实报告已执行、未执行及未完成的检查。
+4. 按文末策略选择验证项，并如实报告已执行、未执行及未完成的检查。
 
 - `NETWORK/`：[API_ENDPOINTS.md](NETWORK/API_ENDPOINTS.md)（接口）、[AUTH.md](NETWORK/AUTH.md)（认证）、[DATA_MODELS.md](NETWORK/DATA_MODELS.md)（模型）、[FEATURE_MATRIX.md](NETWORK/FEATURE_MATRIX.md)（功能对照）、[HTML_PARSERS.md](NETWORK/HTML_PARSERS.md)（解析）、[SITE_MAP.md](NETWORK/SITE_MAP.md)（站点结构）、[APP_UPDATES.md](NETWORK/APP_UPDATES.md)（更新与 APK 下载）。
 - `docs/`：[maintenance-notes.md](docs/maintenance-notes.md)（启动/存储/缓存与安全边界）、[text-selection.md](docs/text-selection.md)（正文选择复制）、[reader-gestures.md](docs/reader-gestures.md)（阅读器手势）、[wide-layout.md](docs/wide-layout.md)（宽屏布局）、[cache-analysis.md](docs/cache-analysis.md)（缓存上限与 Debug 日志）。
 
 ## 长时间任务等待策略
 
-仅针对已获准启动的长耗时任务（Gradle、GitHub Actions、长脚本、Subagent），遵循“启动 → 单次长阻塞等待 → 完成即处理”：
+对长耗时任务（Gradle、GitHub Actions、长脚本、Subagent），遵循“启动 → 单次长阻塞等待 → 完成即处理”：
 
 - 预计耗时数分钟的任务优先单次阻塞等待最长 10 分钟（600000 ms）；提前完成即处理，超时且仍在运行时再检查并继续长等待，勿高频轮询或仅因无新输出而中断。
 - 等待 GitHub Actions 优先使用 `gh run watch --exit-status --interval 30`，不要反复调用 `gh run view`。
@@ -72,22 +72,28 @@
 
 ## 本地验证策略
 
-Termux 已配置 Android SDK、JDK 与 Gradle（无模拟器）。**默认仅执行静态检查**，不得私自运行 JVM/设备测试、Lint、构建或 Node 等行为测试脚本。
+以下命令在项目根目录的 Windows PowerShell 中执行。仅调整文档时，通常完成静态检查即可。
 
 ### 静态检查（所有改动默认执行）
 
-```bash
-python3 tools/qa/verify_static_contracts.py
+```powershell
+python tools/qa/verify_static_contracts.py
 git diff --check
 ```
 
 脚本自动校验已移除旧 API/主题残留、凭据特征、三份 `strings.xml` 键名对称及 `SelectableProse` 与行长按页面互斥；同时人工核对变更范围内的符号/路径/文档链接引用、语法结构、中英文翻译与敏感信息。
 
-### 编译、测试、Lint 与 CI（仅用户明确要求时）
+### 编译、测试、Lint 与构建
 
-- 修改期间勿逐处跑 Gradle；完成全部改动且静态检查通过后，仅在用户明确授权范围内统一执行。失败时集中修复后可复跑受影响项，通过后无新改动不重复跑，用户要求停止即停。
-- 用户明确要求 JVM 单元测试与 Android Lint 时运行：`./gradlew testDebugUnitTest lintDebug --build-cache`（两项均过方可称为“本地测试与 Lint 通过”）。
-- APK 构建与设备测试交给 GitHub Actions（`.github/workflows/build.yml`、`release.yml`、`device-validation.yml`）：未经明确要求不得本地执行 `assembleDebug`/`assembleRelease`、编译/运行设备测试或操作 CI。PR 与 push 均跑 R8 Release 构建（PR 仅产未签名 APK 并传 R8 mapping，正式签名仅在非 PR 流程）；保留 Room/DataStore/Prefs 迁移、Cookie 持久化与 `MainActivity` 启动等 Instrumentation 测试。
+- 修改业务逻辑时优先运行相关 JVM 单元测试。涉及共享组件、多个模块或影响范围较大时，建议执行 `.\gradlew.bat testDebugUnitTest lintDebug --build-cache`。
+- 修改界面、资源或构建配置时，按需运行 `lintDebug`、`assembleDebug`。涉及 R8、混淆或 Release 配置时，可运行 `assembleRelease`。
+- 涉及数据库迁移、启动或设备交互时，使用可用的测试设备或模拟器运行 `connectedDebugAndroidTest`。缺少运行条件时说明原因，继续完成其他可行检查。
+- 可按需运行编译任务和相关验证脚本。尽量合并 Gradle 任务，修复后复跑受影响项，避免重复执行已通过且未受影响的检查。
+
+### CI 与发布
+
+- 手动触发 GitHub Actions 或发布版本仍需用户明确要求。
+- PR 与 push 均跑 R8 Release 构建（PR 仅产未签名 APK 并传 R8 mapping，正式签名仅在非 PR 流程）；保留 Room/DataStore/Prefs 迁移、Cookie 持久化与 `MainActivity` 启动等 Instrumentation 测试。
 
 ### 结果表述
 

@@ -1,176 +1,179 @@
 <p align="center">
-  <img src="docs/images/logo.png" width="160" alt="EsjzoneViewer 标志">
+  <img src="docs/images/logo.png" width="112" alt="EsjzoneViewer 标志">
 </p>
 
 <h1 align="center">EsjzoneViewer</h1>
 
-<p align="center">面向 Android 的 ESJ Zone 第三方小说阅读客户端</p>
+<p align="center">
+  面向 Android 的非官方 ESJ Zone 阅读客户端<br>
+  把追更的小说收进书架，下载后离线阅读，随时回到上次读到的段落。
+</p>
 
 <p align="center">
+  <a href="https://github.com/breakyuna/EsjzoneViewer/releases"><img src="https://img.shields.io/github/v/release/breakyuna/EsjzoneViewer?label=APK" alt="前往 GitHub Releases 下载 APK"></a>
   <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&amp;logoColor=white" alt="Android 10 及以上">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="GPL-3.0"></a>
-  <a href="https://github.com/breakyuna/EsjzoneViewer"><img src="https://img.shields.io/badge/Maintainer-breakyuna-red" alt="维护者 breakyuna"></a>
 </p>
 
 <p align="center">
+  <a href="#download">安装与上手</a> ·
   <a href="#preview">界面预览</a> ·
-  <a href="#features">功能特性</a> ·
-  <a href="#download">下载与使用</a> ·
-  <a href="#usage-notes">使用与数据说明</a> ·
-  <a href="https://github.com/breakyuna/EsjzoneViewer/issues">反馈问题</a> ·
-  <a href="#acknowledgements">致谢</a>
+  <a href="#features">主要功能</a> ·
+  <a href="#usage-notes">数据与备份</a> ·
+  <a href="#feedback">反馈问题</a> ·
+  <a href="#development">参与开发</a>
 </p>
-
-> **声明**：EsjzoneViewer 是 ESJ Zone 的第三方 Android 应用，并非 ESJ Zone 官方客户端。本项目基于 [DeeChael/Esjzone](https://github.com/DeeChael/Esjzone) 继续开发，遵循 [GPL-3.0](LICENSE) 开源协议；详见文末 [项目来源与权利声明](#origin-and-rights)。
-
----
-
-<a id="preview"></a>
-## 📷 界面预览
-
-<p align="center">
-  <img src="docs/images/preview.jpg" width="1200" alt="EsjzoneViewer 首页、历史记录、书架与个人资料界面展示">
-</p>
-
-<p align="center">
-  <img src="docs/images/preview-features.jpg" width="1200" alt="EsjzoneViewer 阅读统计、本地书签、应用设置与下载界面展示">
-</p>
-
----
-
-<a id="features"></a>
-## ✨ 功能特性
-
-### 📖 阅读体验与深度定制
-
-- **双布局与流畅翻页**：支持上下滚动与左右分页（平移、淡入淡出、覆盖翻页），提供侧边点击翻页、音量键翻页，以及滚动侧滑目录/评论、分页下拉书签等手势交互。
-- **目录与进度定位**：目录支持按分卷折叠及正序/倒序切换，支持全书进度定位、加密章节密码解锁与自动续读。
-- **书签与正文划线**：支持段落级多书签（记录原文锚点与摘录）及可选的“长按划线”功能（支持跨段划线、放大镜预览与点击取消）。
-- **精细排版与文本处理**：支持字号、行距、边距、全局首行缩进（0 或 2 字）、简繁转换、人名替换规则（支持单本/全局与正则），以及按需下载开源阅读字体（思源宋体、思源黑体、霞鹜文楷）。
-- **视觉增强与工具栏**：支持亮度、护眼模式、保持亮屏、系统栏与状态信息自定义、快捷工具栏配置；支持自定义图片背景（可调模糊度、透明度、文字颜色与文字辉光）。
-
-### 📚 本地优先书架、离线与备份
-
-- **本地优先书架**：结合云端收藏补充，支持宫格/列表切换、自定义分组、排序、批量管理，以及按书名、作者或本机已缓存标签的本地搜索（简繁不敏感）。
-- **历史与阅读统计**：本地阅读历史与云端历史分开展示；内置阅读统计（阅读时长、趋势、书籍排行、标签分布），支持暂停计时的无痕模式。
-- **离线下载与导出**：支持后台下载、补下载与离线直读，支持按已下载章节导出 TXT 或 EPUB；下载目录可迁移至公共存储并支持重新扫描。
-- **本地备份与自动备份**：支持按类别手动导入/导出 ZIP 备份，并支持可调周期的后台自动备份与可选下载内容备份。
-
-### 🔍 内容发现、社区与会员
-
-- **浏览与搜索**：提供热门推荐、最新更新、随机推荐（支持隐藏首页推荐）、分类浏览、关键词与作者搜索、多维筛选及搜索历史。
-- **社区互动**：支持浏览与参与论坛、留言板、灌水楼、小说及章节评论与回复。
-- **会员中心**：只读查看注册日期、升级进度、系统消息、我的回复与经验记录；回复条目仅提供跳转小说详情或复制链接，不带登录态打开章节页，以免改写网站观看记录。
-- **多站点与站外链接**：支持切换 `www.esjzone.cc` 与 `www.esjzone.one`，支持 ESJ 目录中的部分文库8章节阅读与下载；遇到站点验证时可在应用内完成，其他站外链接交由浏览器打开。
-
-### ⚙️ 界面外观与多端适配
-
-- **主题与个性化**：支持浅色/深色/跟随系统主题、多种预设配色与 Android 12+ 动态取色；支持底部导航顺序与启动页自定义、中英文界面切换与全局简繁转换。
-- **平板横屏适配**：在宽屏横屏环境下提供侧边导航与双栏布局（首页多列、小说详情双栏、设置双栏、统计并排展示等）。
-- **维护与更新**：内置存储空间统计、缓存清理、日志查看与应用内更新检查。
-
----
 
 <a id="download"></a>
-## 📥 下载与使用
 
-**下载渠道：[GitHub Releases](https://github.com/breakyuna/EsjzoneViewer/releases)**
+## 安装与上手
 
-1. 在 **Android 10（API 29）及以上**设备中下载 Release 中的 APK 并安装。
-2. 在登录页或设置页选择可用站点：`www.esjzone.cc` 或 `www.esjzone.one`。
-3. 使用 ESJ Zone 账户登录后，即可浏览小说、管理本地书架或继续阅读。
+**[从 GitHub Releases 下载 APK](https://github.com/breakyuna/EsjzoneViewer/releases)**
 
-> 💡 已下载章节可直接在应用内离线阅读，无需先导出 TXT 或 EPUB；未下载正文、远程插图与在线社区功能仍需网络连接。
+首次使用需要 Android 10（API 29）或更高版本、网络连接和一个 ESJ Zone 账号。
 
----
+1. 展开所选版本的 **Assets**，下载并安装以 `EsjzoneViewer-` 开头、以 `.apk` 结尾的文件。在应用列表中打开 **Esjzone**。
+2. 输入 ESJ Zone 账号的邮箱和密码，点「登录」。应用会尝试将邮箱和密码分别提交给 `www.esjzone.cc` 和 `www.esjzone.one`，自动使用最先登录成功的站点。
+3. 点「选择文件夹」，在共享存储中新建或选择一个专用文件夹，授权后点「下一步」。应用会把下载的章节和自动备份保存在这里。
+4. 在「主页」搜索作品，打开详情页，点章节名开始阅读。点「收藏」可把作品加入「书架」，下次也可以从「历史」继续读。
+
+从「个人资料」进入「设置」，可以更改存储位置、切换站点，或在「关于」中点「检查更新」。
+
+<a id="preview"></a>
+
+## 界面预览
+
+<p align="center">
+  <img src="docs/images/preview.jpg" width="1200" alt="主页、历史、书架和个人资料">
+</p>
+
+<details>
+<summary>展开查看阅读统计、本地书签、设置和下载</summary>
+
+<p align="center">
+  <img src="docs/images/preview-features.jpg" width="1200" alt="阅读统计、本地书签、应用设置和下载">
+</p>
+
+</details>
+
+<a id="features"></a>
+
+## 主要功能
+
+### 找书与追更
+
+- 在主页浏览热门推荐和最新更新，按分类、关键词或作者找书。可以隐藏热门推荐，也可以在搜索时排除标签。
+- 用分组整理书架，批量移动作品，在列表和网格视图之间切换。按书名、作者或已缓存的标签搜索书架时，简繁体都能匹配。
+- 浏览论坛、留言板和灌水楼，参与作品与章节讨论。在「个人资料」中查看系统消息、我的回复和经验记录。
+
+### 阅读与标注
+
+- **上下滚动**时，向右滑出目录，向左查看 ESJ 章节评论。**左右分页**时，可选平移、淡入淡出或覆盖动画，也可开启下拉添加书签。两种模式都支持点击两侧或按音量键翻页。
+- 调整字号、行距、页边距和首行缩进，或下载思源宋体、思源黑体和霞鹜文楷。也可以用自己的照片作背景，调整亮度和工具栏。
+- 支持简繁转换。遇到同一角色有多种译名时，可为单本书或所有作品设置人名替换规则。
+- 在目录中搜索章节，或用**段落书签**回到喜欢的片段。同一章可以添加多个书签。开启「长按划线」后，还可以拖动选中同一屏内的多段文字。
+- 在「个人资料 → 阅读统计」查看阅读时长、趋势、书籍排行和标签分布。[「无痕模式」只暂停统计](#history)。
+
+应用支持中英文界面和深浅主题，Android 12 及以上还可使用动态取色。你可以自定义导航顺序和启动页，也可以选择启动时自动打开上次阅读的章节。平板横屏空间充足时，书架会显示多列，作品详情和目录也能并排查看。
+
+### 离线阅读与导出
+
+在作品详情页点「下载到本地」，可以下载全书或选择部分章节。遇到需要密码的章节，可在详情页输入密码后继续下载。想边读边保存，可在「设置 → 下载设置」开启「自动保存已加载章节」。
+
+| 想做什么 | 操作 |
+| --- | --- |
+| 断网后继续读 | 打开「个人资料 → 下载」，选择作品和已保存的章节，无需导出。 |
+| 补齐章节或插图 | 在「下载」中打开作品，按提示选择「继续下载」「检查新章节」或「补全图片」。 |
+| 用其他阅读器打开 | 在作品详情页打开下载面板，在「导出本地副本」下选择 TXT 或 EPUB，再勾选已下载的章节。 |
+
+不必等到整本书下载完，暂停下载后就能导出已保存的章节。EPUB 会打包可用的本地封面和插图。没有封面图片时，应用会用书名和作者生成封面页。
+
+> **未保存的章节和图片需要联网获取。** 如果看到「暂时无法访问小说」，可能是站点异常或作品已下架。可以稍后重试，或从「下载」打开本机已有的章节。
 
 <a id="usage-notes"></a>
-## 📋 使用与数据说明
 
-### 🌐 数据来源与网络请求
+## 数据与备份
 
-- 小说、封面、章节、评论等内容主要来自当前选择的 ESJ Zone 站点；目录中的部分文库8章节链接会访问文库8获取正文。应用仅提供面向 Android 设备的浏览与阅读界面，不代表原站发布内容或作出承诺。
-- 检查/下载应用更新，以及按需下载内置开源阅读字体（附 SHA-256 校验），会访问 GitHub 及其附件下载服务，**均不携带 ESJ Zone 登录会话**。
+<a id="history"></a>
 
-### 🔐 账户、会话与网站记录
+### 本地历史和网站观看记录有什么区别？
 
-- **双站点登录**：登录时，应用会尝试向 `www.esjzone.cc` 和 `www.esjzone.one` 分别发送账号与密码以建立各站点会话；会话仅保存在本机。切换站点时若目标站点会话不可用，使用会员功能可能需要以同一账号补登。
-- **本地数据与网站观看记录**：应用设置、搜索历史、书架、本地阅读历史、书签、划线与阅读统计均保存在本机；本地阅读历史不会上传，与云端历史分开展示。由于站点正文必须携带登录 Cookie 才能读取，已登录时网站观看记录总会停留在最后请求的章节（无关闭开关）；阅读已下载或仅来自缓存的章节时，应用也会补请求该章节页面。
-- **后台下载时的记录保护**：后台下载或批量解锁结束后，若下载前网站已有该书观看记录则会尝试恢复原记录；若原本没有记录，则会重新请求第一章，使站点记录停留在第一章。
-- **书架与云端收藏**：云端收藏仅用于补充本地书架，不会因云端缺失而删除本地书籍；主动从书架移除书籍时，应用会尝试取消对应的云端收藏。
+「历史」分为「本地历史」和「云端历史」。本地历史用于恢复阅读位置，**不会上传到网站**。两边的记录可以分别删除，互不影响。
 
-### 💾 存储与备份边界
+网站会把登录后最后访问的章节记为该书的观看位置。即使正文来自下载或缓存，应用也会在需要更新当前账号的观看位置时，尝试联网请求该章节页。应用没有关闭这项更新的开关。
 
-- **存储位置**：下载与自动备份支持授权公共存储目录并迁移，支持重新扫描恢复下载索引；未选择公共目录时保存在应用私有目录，卸载或清除应用数据前请按需导出。应用会缓存网页与图片并保存下载章节，请妥善保护设备与应用数据。
-- **备份范围**：自动备份默认关闭；手动与自动备份默认不包含下载内容，可按需开启。备份支持按类别选择**本地书架、书架分组、阅读设置（含自定义背景照片与全局首行缩进）、书签、阅读划线、本地阅读历史、阅读统计、搜索历史与下载内容**；**不包含**网站收藏、在线阅读历史、登录会话/凭据、已保存的章节密码、阅读设置以外的应用设置与临时缓存。详见 [本地数据备份与书架分组](LOCAL_BACKUP.md)。
+**「无痕模式」只暂停阅读统计。** 开启后，本地历史和网站观看记录仍可能更新。
 
-### ©️ 内容与使用边界
+后台下载或批量解锁结束后，应用会尝试把网站记录恢复到任务开始前的位置。如果期间继续阅读，则优先保留新进度。如果确认此前没有记录，也没有新的阅读进度，应用会尝试让记录停在第一章。
 
-- 小说、插画、封面及其他站点内容的相关权利归各自权利人所有，本项目不声称拥有这些内容。
-- 使用、下载或导出内容时，请遵守原站规则与适用要求，尊重作者与译者权益。
-- 成人内容显示可在设置中开关，请根据年龄及所在地要求合理使用。
-- 站点结构、登录状态或网络环境变化可能影响在线功能，应用不保证所有页面始终可用。
+### 从书架移除作品会删掉下载吗？
 
----
+不会。书架以本地数据为准，网站收藏会补入书架。移除作品时，应用会尝试取消网站收藏，已下载章节、书签和阅读历史仍会保留。单独删除下载也不会移除书架上的作品。
+
+### 换机或重装前要保存什么？
+
+在「设置 → 备份设置」选择要保留的书架及分组、书签、划线、阅读设置、本地历史、阅读统计和搜索历史。点「导出备份」，保存好 ZIP 文件。
+
+**手动和自动备份默认都不含下载内容。** 想保留离线章节，可以任选一种方式。
+
+- 想把章节**打包进 ZIP**，请在手动导出和导入时都勾选「下载」。
+- 想**单独保留下载文件**，请保存整个公用文件夹。重新授权该文件夹后，在「下载」页点「重新扫描下载」。扫描能找回章节，书签、划线和阅读历史仍需从 ZIP 恢复。
+
+换机时，把 ZIP 和单独保留的文件夹复制到新设备。登录后，在「备份设置」勾选需要恢复的类别，再点「导入备份」。**书架只补入缺少的书目，备份中其他已勾选的类别会覆盖本机对应数据。**
+
+自动备份默认关闭，可在「设置」中开启。备份不含登录凭据、章节密码、网站收藏、云端历史、阅读设置以外的应用设置或临时缓存。详见[本地备份与书架分组](LOCAL_BACKUP.md)。
+
+### 内容来源与网络访问
+
+- 小说、封面、章节和评论主要来自 ESJ Zone。应用在本机分别保存两个站点的登录会话，切换站点后可能需要用同一账号补登。
+- 部分作品目录链接到轻小说文库（文库 8）。阅读或下载这些章节会访问该站点，遇到站点验证时可在应用内完成。
+- 检查更新、下载 APK 和阅读字体时会访问 GitHub 及其文件服务，这些请求不携带 ESJ Zone 登录会话。
+- 可在「设置」关闭「显示成人内容」。关闭后只隐藏明确标为成人内容的作品，分类未知的作品仍会显示。
+
+<a id="feedback"></a>
+
+## 反馈问题
+
+可以通过模板[提交错误报告](https://github.com/breakyuna/EsjzoneViewer/issues/new?template=bug_report.yml)，也欢迎[提出功能建议](https://github.com/breakyuna/EsjzoneViewer/issues/new?template=feature_request.yml)。报告问题时，请附上应用版本、Android 版本、设备型号、当前站点、复现步骤、预期结果和实际表现。
+
+如需附上日志，可在「设置 → 系统日志」中导出。**请先移除截图和日志中的个人信息、密码、Cookie 和其他凭据。** 涉及账号或凭据的安全问题请按[安全说明](SECURITY.md)私下报告，勿在公开 Issue 中披露。
+
+<a id="development"></a>
+
+## 参与开发
+
+准备好 JDK 17 和 Android SDK Platform 37，用 Android Studio 打开仓库根目录。等 Gradle 同步完成，选择 `app` 模块，在设备或模拟器上运行。也可以在项目根目录使用自带的 Gradle Wrapper。
+
+```powershell
+# Windows PowerShell 下构建调试版 APK
+.\gradlew.bat :app:assembleDebug
+
+# 构建本地性能测试版 APK
+.\gradlew.bat :app:assemblePerformance
+
+# 运行 JVM 单元测试和 Android Lint
+.\gradlew.bat :app:testDebugUnitTest :app:lintDebug --build-cache
+```
+
+macOS 和 Linux 下将 `.\gradlew.bat` 换成 `./gradlew`。调试版 APK 位于 `app/build/outputs/apk/debug/`。
+
+测试滑动和转场流畅度时，在 Android Studio 的 Build Variants 中将 `app` 切换到 `performance`，再点击 Run。该版本沿用 Release 优化和本地 Debug 签名，与调试版共用包名和数据，安装时会覆盖同签名的调试版。需要断点调试时切回 `debug`。
+
+应用使用 Kotlin、Jetpack Compose、Material 3 和 Navigation 3 构建界面，使用 Room 和 DataStore 保存本地数据，通过 OkHttp 和 Jsoup 请求并解析网页。WorkManager 负责后台下载和定时备份。
+
+- [协作指南](AGENTS.md) · [Pull Request 模板](.github/pull_request_template.md)
+- [阅读器手势](docs/reader-gestures.md) · [宽屏布局](docs/wide-layout.md) · [启动与存储维护说明](docs/maintenance-notes.md)
+- [站点接口与页面解析笔记](NETWORK/) · [应用更新流程](NETWORK/APP_UPDATES.md) · [启动 Baseline Profile 生成说明](baselineprofile/README.md)
 
 <a id="origin-and-rights"></a>
-## 📜 项目来源与权利声明
-
-本项目基于 [DeeChael/Esjzone](https://github.com/DeeChael/Esjzone) 继续开发，在原有基础上持续改进阅读体验、本地书架、离线下载与社区功能，感谢原作者的贡献。
-
-- **原始项目**：[DeeChael/Esjzone](https://github.com/DeeChael/Esjzone)
-- **原作者**：[DeeChael](https://github.com/DeeChael)
-- **当前维护者**：[breakyuna](https://github.com/breakyuna)
-- **开源许可证**：[GNU General Public License v3.0](LICENSE)
-
-若 ESJ Zone（`www.esjzone.cc` / `www.esjzone.one`）运营方或相关权利人认为本应用存在不当行为，请通过 [GitHub Issues](https://github.com/breakyuna/EsjzoneViewer/issues) 联系维护者，说明相关页面与具体问题，以便核实处理。
-
----
-
-## 🛠️ 技术栈
-
-- **Kotlin / Coroutines**：开发语言与异步并发
-- **Jetpack Compose / Material 3 / Material 3 Adaptive**：声明式界面、动态取色与宽屏自适应布局
-- **AndroidX Navigation 3 + Kotlinx Serialization**：类型安全的页面与 Tab 导航
-- **Room**：本地书架、分组、阅读历史、书签、划线与阅读统计存储
-- **DataStore**：应用与阅读设置持久化
-- **WorkManager**：后台下载、字体按需下载与定时自动备份
-- **OkHttp & Jsoup**：网络请求、会话管理与 HTML/CSS 解析
-- **Coil & Telephoto**：封面、头像、插图加载与可缩放图片查看
-- **Gson & RE2/J**：本地备份序列化与线性时间正则人名替换
-- **Baseline Profile**：启动与列表滚动性能优化
-
-## 🌐 网络接口与页面分析
-
-ESJ Zone 的网络请求、登录认证、页面结构与 HTML 解析说明整理在 [`NETWORK/`](NETWORK/) 目录中。
-
-这些文档基于页面结构分析、维护者抓包确认与客户端实际实现持续维护，同时涵盖解析约束与本地存储边界。它们并非 ESJ Zone 官方 API 文档；推断或尚未验证的内容均已标注，参考时请注意验证状态。
-
-## 🐛 反馈与贡献
-
-欢迎通过 [Issues](https://github.com/breakyuna/EsjzoneViewer/issues) 反馈问题或提出建议，也欢迎提交 Pull Request。提交问题时请尽量提供：
-
-- 应用版本、设备型号与 Android 版本
-- 复现步骤、预期表现与实际表现
-- 相关页面地址、截图或脱敏后的错误日志
-
-> 🔒 提交截图与日志前，请务必移除密码、Cookie、会话凭据及其他敏感个人信息。涉及账户或凭据的安全问题请遵循 [安全说明](SECURITY.md)，切勿公开披露敏感细节。
-
-开发前请先阅读 [项目协作指南](AGENTS.md)，遵循其中的修改边界与验证要求。更多说明文档：
-
-- [本地数据备份与书架分组](LOCAL_BACKUP.md)
-- [阅读器手势与排版说明](docs/reader-gestures.md)
-- [平板横屏布局说明](docs/wide-layout.md)
-
 <a id="acknowledgements"></a>
-## 🙏 致谢
 
-感谢原作者 [DeeChael](https://github.com/DeeChael) 奠定项目基础，感谢所有参与开发、测试与反馈的贡献者。
+## 项目来源、致谢与许可
 
-同时感谢 Jetpack Compose、Material 3、Room、AndroidX Navigation 3、[OkHttp](https://github.com/square/okhttp)、[Coil](https://github.com/coil-kt/coil)、[Gson](https://github.com/google/gson)、[Jsoup](https://github.com/jhy/jsoup)、[RE2/J](https://github.com/google/re2j) 与 [Telephoto](https://github.com/saket/telephoto) 等开源项目，以及思源宋体、思源黑体与霞鹜文楷的字体作者。
+EsjzoneViewer 基于 [DeeChael](https://github.com/DeeChael) 的 [Esjzone](https://github.com/DeeChael/Esjzone) 继续开发，由 [breakyuna](https://github.com/breakyuna) 维护。感谢原作者和所有参与开发、测试与反馈的贡献者。
 
-## 📄 许可证
+本项目独立于 ESJ Zone 官方，站点分析笔记仅供开发参考。小说、插画和封面等内容归各自权利人所有。阅读、下载和导出时请遵守原站规则，尊重作者与译者权益。站点运营方或权利人可通过 [GitHub Issues](https://github.com/breakyuna/EsjzoneViewer/issues) 联系维护者。
 
-本项目采用 **GNU General Public License v3.0**，完整文本见 [LICENSE](LICENSE)。项目保留原始版权与许可证信息，第三方依赖与阅读字体各自遵循其开源协议。
+项目采用 [GNU General Public License v3.0](LICENSE)，保留原始版权与许可信息。感谢 Jetpack Compose、Material 3、Room、AndroidX Navigation 3、[OkHttp](https://github.com/square/okhttp)、[Coil](https://github.com/coil-kt/coil)、[Gson](https://github.com/google/gson)、[Jsoup](https://github.com/jhy/jsoup)、[RE2/J](https://github.com/google/re2j)、[Telephoto](https://github.com/saket/telephoto) 等开源项目，以及思源宋体、思源黑体和霞鹜文楷的字体作者。
 
-应用内可在 **设置 → 关于 → 开源许可** 中离线查看本项目、第三方依赖与阅读字体的来源及完整许可文本。依赖许可存放于 `app/src/main/assets/open_source_licenses/`，字体许可存放于 `app/src/main/assets/font_licenses/`；新增依赖时请同步补充对应归属与许可。
+[第三方依赖](app/src/main/assets/open_source_licenses/)和[阅读字体](app/src/main/assets/font_licenses/)各自遵循其许可协议。可在「设置 → 关于 → 开源许可」离线查看来源和完整许可文本。新增依赖时请同步补充归属和许可。
